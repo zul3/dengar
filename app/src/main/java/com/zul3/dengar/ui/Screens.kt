@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -589,7 +590,7 @@ private fun MiniPlayer(song: Song, player: PlayerConnection, onOpen: () -> Unit)
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onOpen)
                 .padding(PaddingValues(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp))
-                .padding(bottom = navBarPadding()),
+                .navigationBarsPadding(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Cover(song, 48.dp)
@@ -607,13 +608,6 @@ private fun MiniPlayer(song: Song, player: PlayerConnection, onOpen: () -> Unit)
             }
         }
     }
-}
-
-@Composable
-private fun navBarPadding(): Dp {
-    val insets = androidx.compose.foundation.layout.WindowInsets.navigationBars
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    return with(density) { insets.getBottom(density).toDp() }
 }
 
 // ---------- Formatting ----------
