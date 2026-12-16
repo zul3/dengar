@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.zul3.dengar.data.Settings
 import com.zul3.dengar.ui.MainActivity
 
 /** Plays music in the background with lock-screen and notification controls. */
@@ -43,6 +44,8 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        player.repeatMode = Settings.repeatMode
+        player.shuffleModeEnabled = Settings.shuffle
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 Karaoke.playingInstrumental = mediaItem?.mediaId?.startsWith(PlayerConnection.INST) == true

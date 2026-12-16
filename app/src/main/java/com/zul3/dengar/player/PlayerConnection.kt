@@ -15,6 +15,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.zul3.dengar.data.Library
+import com.zul3.dengar.data.Settings
 import com.zul3.dengar.data.Song
 
 /** The screen's handle on the background player. */
@@ -25,6 +26,8 @@ class PlayerConnection {
     var durationMs by mutableLongStateOf(0L); private set
     var hasNext by mutableStateOf(false); private set
     var hasPrevious by mutableStateOf(false); private set
+    var repeatMode by mutableStateOf(Player.REPEAT_MODE_OFF); private set
+    var shuffle by mutableStateOf(false); private set
 
     private var future: ListenableFuture<MediaController>? = null
 
@@ -63,6 +66,8 @@ class PlayerConnection {
         durationMs = p.duration.coerceAtLeast(0L)
         hasNext = p.hasNextMediaItem()
         hasPrevious = p.hasPreviousMediaItem()
+        repeatMode = p.repeatMode
+        shuffle = p.shuffleModeEnabled
     }
 
     fun position(): Long = controller?.currentPosition ?: 0L
@@ -113,6 +118,19 @@ class PlayerConnection {
     fun toggle() {
         val c = controller ?: return
         if (c.isPlaying) c.pause() else c.play()
+    }
+
+    /** Loop song and loop playlist are one choice each; tapping the one that is on turns looping off. */
+    fun setLoop(mode: Int) {
+        val c = controller ?: return
+        c.repeatMode = if (c.repeatMode == mode) Player.REPEAT_MODE_OFF else mode
+        Settings.savePlayMode(c.repeatMode, c.shuffleModeEnabled)
+    }
+
+    fun toggleShuffle() {
+        val c = controller ?: return
+        c.shuffleModeEnabled = !c.shuffleModeEnabled
+        Settings.savePlayMode(c.repeatMode, c.shuffleModeEnabled)
     }
 
     fun next() = controller?.seekToNextMediaItem()

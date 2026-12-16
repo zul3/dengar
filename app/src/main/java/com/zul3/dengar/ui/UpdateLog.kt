@@ -35,6 +35,14 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "16 Dec 2026", "Shuffle and loop",
+            listOf(
+                "New Shuffle, Loop song and Loop all buttons in the Songs tab, each playlist and Now Playing.",
+                "Loop all repeats the list you're playing: all songs, or the playlist you opened.",
+                "Your choice stays on after you close the app.",
+            ),
+        ),
+        AppUpdate(
             "16 Dec 2026", "Lyrics timing, download fixes, karaoke by choice",
             listOf(
                 "Lyrics are matched to a recording of the same length, so they follow the song better.",

@@ -88,6 +88,12 @@ import com.zul3.dengar.data.LibraryState
 import com.zul3.dengar.data.Playlist
 import com.zul3.dengar.data.Song
 import com.zul3.dengar.karaoke.Separator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.media3.common.Player
 import com.zul3.dengar.download.DlItem
 import com.zul3.dengar.download.DlStatus
 import com.zul3.dengar.download.Downloads
@@ -180,6 +186,7 @@ private fun HomeScreen(
                 Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Playlists (${lib.playlists.size})") })
             }
             if (tab == 0) {
+                if (songs.isNotEmpty()) PlayModeRow(player)
                 if (songs.isEmpty()) {
                     EmptyHint("No songs yet", "Paste a YouTube link above, or share a video to Dengar from the YouTube app.")
                 } else {
@@ -633,14 +640,15 @@ private fun PlaylistScreen(
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Button(
-                onClick = { if (songs.isNotEmpty()) player.play(songs, 0) },
+                onClick = { if (songs.isNotEmpty()) player.play(songs, if (player.shuffle) songs.indices.random() else 0) },
                 enabled = songs.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Icon(Icons.Default.PlayArrow, null)
+                Icon(if (player.shuffle) Icons.Default.Shuffle else Icons.Default.PlayArrow, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Play all ${songs.size}")
+                Text(if (player.shuffle) "Shuffle all ${songs.size}" else "Play all ${songs.size}")
             }
+            PlayModeRow(player)
             LazyColumn(Modifier.weight(1f)) {
                 items(songs, key = { it.id }) { song ->
                     SongRow(
@@ -713,6 +721,41 @@ private fun DeletePlaylistsDialog(count: Int, onDismiss: () -> Unit, onConfirm: 
 }
 
 // ---------- Mini player ----------
+
+/** Shuffle, loop song and loop playlist, shared by the song lists and Now Playing. */
+@Composable
+fun PlayModeRow(player: PlayerConnection, modifier: Modifier = Modifier, inNowPlaying: Boolean = false) {
+    val loopSong = player.repeatMode == Player.REPEAT_MODE_ONE
+    val loopList = player.repeatMode == Player.REPEAT_MODE_ALL
+    val colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer)
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = if (inNowPlaying) 0.dp else 16.dp, vertical = 4.dp),
+        horizontalArrangement = if (inNowPlaying) Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally) else Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = player.shuffle,
+            onClick = { player.toggleShuffle() },
+            label = { Text("Shuffle") },
+            leadingIcon = { Icon(Icons.Default.Shuffle, null, Modifier.size(18.dp)) },
+            colors = colors,
+        )
+        FilterChip(
+            selected = loopSong,
+            onClick = { player.setLoop(Player.REPEAT_MODE_ONE) },
+            label = { Text("Loop song") },
+            leadingIcon = { Icon(Icons.Default.RepeatOne, null, Modifier.size(18.dp)) },
+            colors = colors,
+        )
+        FilterChip(
+            selected = loopList,
+            onClick = { player.setLoop(Player.REPEAT_MODE_ALL) },
+            label = { Text("Loop all") },
+            leadingIcon = { Icon(Icons.Default.Repeat, null, Modifier.size(18.dp)) },
+            colors = colors,
+        )
+    }
+}
 
 @Composable
 private fun MiniPlayer(song: Song, player: PlayerConnection, onOpen: () -> Unit) {

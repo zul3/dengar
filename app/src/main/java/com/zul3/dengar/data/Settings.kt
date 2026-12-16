@@ -22,6 +22,14 @@ object Settings {
             .toMap()
     }
 
+    /** Loop mode saved between app starts: 0 off, 1 loop song, 2 loop playlist (Media3's values). */
+    val repeatMode: Int get() = prefs.getInt("repeatMode", 0)
+    val shuffle: Boolean get() = prefs.getBoolean("shuffle", false)
+
+    fun savePlayMode(repeatMode: Int, shuffle: Boolean) {
+        prefs.edit().putInt("repeatMode", repeatMode).putBoolean("shuffle", shuffle).apply()
+    }
+
     fun setLyricsOffset(songId: String, ms: Long) {
         _offsets.value = if (ms == 0L) _offsets.value - songId else _offsets.value + (songId to ms)
         prefs.edit().apply {

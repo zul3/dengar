@@ -141,6 +141,7 @@ fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit) {
                     Icon(Icons.Default.SkipNext, "Next", Modifier.size(36.dp))
                 }
             }
+            PlayModeRow(player, Modifier.padding(bottom = 4.dp), inNowPlaying = true)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(
