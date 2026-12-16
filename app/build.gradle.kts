@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -28,7 +30,7 @@ android {
             // and new APKs install over old ones. Env vars can override it.
             val ks = System.getenv("DENGAR_KEYSTORE")
             val repoKey = rootProject.file("signing/dengar.jks")
-            val props = java.util.Properties().apply {
+            val props = Properties().apply {
                 rootProject.file("signing/signing.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
             }
             if (ks != null && file(ks).exists()) {
