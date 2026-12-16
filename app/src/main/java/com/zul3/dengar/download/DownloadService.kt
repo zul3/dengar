@@ -1,0 +1,81 @@
+package com.zul3.dengar.download
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.zul3.dengar.DengarApp
+import com.zul3.dengar.R
+import com.zul3.dengar.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/** Keeps the app alive while songs download, so they finish even with the screen off. */
+class DownloadService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var watcher: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val n = notification("Getting ready…", 0, 0)
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(NOTIF_ID, n)
+        }
+        intent?.getStringExtra(EXTRA_URL)?.let { Downloads.enqueue(it) }
+        if (watcher == null) {
+            watcher = scope.launch {
+                combine(Downloads.pending, Downloads.items) { p, items -> p to items }.collect { (pending, items) ->
+                    if (pending == 0) {
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    } else {
+                        val total = items.size
+                        val finished = items.count { it.status != DlStatus.Queued && it.status != DlStatus.Working }
+                        val current = items.firstOrNull { it.status == DlStatus.Working }?.title ?: "Reading link…"
+                        getSystemService(NotificationManager::class.java)
+                            .notify(NOTIF_ID, notification(current, finished, total))
+                    }
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun notification(text: String, done: Int, total: Int): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, DengarApp.CHANNEL_DOWNLOADS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(if (total > 0) "Downloading $done of $total" else "Downloading")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .setProgress(total, done, total == 0)
+            .build()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_URL = "url"
+        private const val NOTIF_ID = 42
+    }
+}

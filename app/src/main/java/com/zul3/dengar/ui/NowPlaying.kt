@@ -1,0 +1,235 @@
+package com.zul3.dengar.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zul3.dengar.data.Song
+import com.zul3.dengar.lyrics.LyricLine
+import com.zul3.dengar.lyrics.Lyrics
+import com.zul3.dengar.lyrics.LyricsRepo
+import com.zul3.dengar.player.Karaoke
+import com.zul3.dengar.player.PlayerConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+@Composable
+fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit) {
+    var position by remember { mutableLongStateOf(0L) }
+    var dragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(0f) }
+    var follow by rememberSaveable { mutableStateOf(true) }
+    val karaoke by Karaoke.on.collectAsStateWithLifecycle()
+
+    LaunchedEffect(player.controller) {
+        while (true) {
+            position = player.position()
+            delay(120)
+        }
+    }
+
+    val duration = player.durationMs.takeIf { it > 0 } ?: (song.durationSec * 1000)
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close", Modifier.size(32.dp)) }
+                Text("Now playing", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Logo(28.dp)
+            }
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Cover(song, 72.dp)
+                Column(Modifier.padding(start = 14.dp)) {
+                    Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            Slider(
+                value = if (dragging) dragValue else if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                onValueChange = { dragging = true; dragValue = it },
+                onValueChangeFinished = {
+                    player.seekTo((dragValue * duration).toLong())
+                    dragging = false
+                },
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            Row {
+                Text(formatTime(if (dragging) (dragValue * duration).toLong() else position), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.weight(1f))
+                Text(formatTime(duration), style = MaterialTheme.typography.bodySmall)
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { player.previous() }, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Default.SkipPrevious, "Previous", Modifier.size(36.dp))
+                }
+                Spacer(Modifier.width(16.dp))
+                FilledIconButton(
+                    onClick = { player.toggle() },
+                    modifier = Modifier.size(72.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                ) {
+                    Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        if (player.isPlaying) "Pause" else "Play", Modifier.size(40.dp))
+                }
+                Spacer(Modifier.width(16.dp))
+                IconButton(onClick = { player.next() }, enabled = player.hasNext, modifier = Modifier.size(56.dp)) {
+                    Icon(Icons.Default.SkipNext, "Next", Modifier.size(36.dp))
+                }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(
+                    selected = karaoke,
+                    onClick = { Karaoke.set(!karaoke) },
+                    label = { Text(if (karaoke) "Karaoke on" else "Karaoke") },
+                    leadingIcon = { Icon(Icons.Default.Mic, null, Modifier.size(18.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    ),
+                )
+                Spacer(Modifier.weight(1f))
+                Text("Follow music", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(8.dp))
+                Switch(checked = follow, onCheckedChange = { follow = it })
+            }
+            if (karaoke) {
+                Text(
+                    "Minus one: vocals are made much quieter. Some songs keep a faint voice.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
+                LyricsPanel(song, position, follow, onSeek = { player.seekTo(it) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsPanel(song: Song, positionMs: Long, follow: Boolean, onSeek: (Long) -> Unit) {
+    var lyrics by remember(song.id) { mutableStateOf<Lyrics?>(null) }
+    var attempt by remember(song.id) { mutableIntStateOf(0) }
+
+    LaunchedEffect(song.id, attempt) {
+        lyrics = null
+        lyrics = withContext(Dispatchers.IO) {
+            runCatching { LyricsRepo.load(song, refresh = attempt > 0) }.getOrDefault(Lyrics.NotFound)
+        }
+    }
+
+    when (val l = lyrics) {
+        null -> Centered("Looking for lyrics…")
+        Lyrics.NotFound -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center) {
+            Text("No lyrics found for this song", style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = { attempt++ }) { Text("Search again") }
+        }
+        Lyrics.Instrumental -> Centered("Instrumental, no lyrics")
+        is Lyrics.Plain -> Column(Modifier.fillMaxSize()) {
+            Text("Only plain lyrics found, so they don't follow the music.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                l.text,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            )
+        }
+        is Lyrics.Synced -> SyncedLyrics(l.lines, positionMs, follow, onSeek)
+    }
+}
+
+@Composable
+private fun SyncedLyrics(lines: List<LyricLine>, positionMs: Long, follow: Boolean, onSeek: (Long) -> Unit) {
+    val state = rememberLazyListState()
+    // Slight lead so the highlight lands as the line is sung.
+    val current = lines.indexOfLast { it.timeMs <= positionMs + 250 }
+
+    LaunchedEffect(current, follow) {
+        if (follow && current >= 0) {
+            val viewport = state.layoutInfo.viewportSize.height
+            state.animateScrollToItem(current, scrollOffset = -(viewport / 3))
+        }
+    }
+
+    LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+        itemsIndexed(lines) { i, line ->
+            val isCurrent = i == current
+            Text(
+                text = line.text.ifBlank { "♪" },
+                style = if (isCurrent) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Normal),
+                color = when {
+                    isCurrent -> MaterialTheme.colorScheme.primary
+                    i < current -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical = 8.dp),
+            )
+        }
+        item { Spacer(Modifier.size(200.dp)) }
+    }
+}
+
+@Composable
+private fun Centered(text: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+    }
+}
