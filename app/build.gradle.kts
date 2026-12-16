@@ -26,12 +26,12 @@ android {
 
     signingConfigs {
         create("release") {
-            // The permanent key lives in signing/ so every build has the same signature
+            // The permanent key lives in keystore/ so every build has the same signature
             // and new APKs install over old ones. Env vars can override it.
             val ks = System.getenv("DENGAR_KEYSTORE")
-            val repoKey = rootProject.file("signing/dengar.jks")
+            val repoKey = rootProject.file("keystore/dengar.jks")
             val props = Properties().apply {
-                rootProject.file("signing/signing.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+                rootProject.file("keystore/signing.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
             }
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
