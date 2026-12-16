@@ -38,7 +38,8 @@ import kotlin.math.sqrt
  * Model: Deezer Spleeter "2stems" (MIT licence, github.com/deezer/spleeter), as the ONNX
  * export made by the sherpa-onnx project (Apache 2.0, github.com/k2-fsa/sherpa-onnx), fp16.
  * The model files (about 35 MB) download once, the first time you make a karaoke version.
- * Each song is processed once, and the instrumental is saved as small Opus (64 kbps).
+ * Each song is processed once. The instrumental is saved as Opus: 64 kbps for small songs,
+ * 160 kbps for songs downloaded with High quality.
  */
 object Separator {
     private const val MODEL_URL =
@@ -203,7 +204,7 @@ object Separator {
         val opus = PcmEncoder.canUseOpus(info.sampleRate)
         val outName = "$id.karaoke.${if (opus) "ogg" else "m4a"}"
         val outFile = File(Library.musicDir, "$outName.part")
-        val encoder = PcmEncoder(outFile, info.sampleRate, opus)
+        val encoder = PcmEncoder(outFile, info.sampleRate, opus, song.highQuality)
         var ok = false
         try {
             RandomAccessFile(pcm, "r").use { raf ->

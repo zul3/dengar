@@ -20,6 +20,8 @@ data class Song(
     val addedAt: Long,
     /** AI karaoke (minus one) version, if made. */
     val instrumentalFile: String? = null,
+    /** Downloaded with "High quality" ticked. The karaoke copy then uses a high bitrate too. */
+    val highQuality: Boolean = false,
 )
 
 data class Playlist(
@@ -160,6 +162,7 @@ object Library {
                     addedAt = it.optLong("addedAt"),
                     instrumentalFile = it.optString("instrumentalFile").ifBlank { null }
                         ?.takeIf { f -> File(musicDir, f).exists() },
+                    highQuality = it.optBoolean("highQuality"),
                 )
             }.filter { File(musicDir, it.fileName).exists() }
             val playlists = o.optJSONArray("playlists").objects().map { p ->
@@ -183,7 +186,8 @@ object Library {
                     .put("durationSec", it.durationSec).put("fileName", it.fileName)
                     .put("thumbFile", it.thumbFile ?: "").put("sourceUrl", it.sourceUrl)
                     .put("sizeBytes", it.sizeBytes).put("addedAt", it.addedAt)
-                    .put("instrumentalFile", it.instrumentalFile ?: ""))
+                    .put("instrumentalFile", it.instrumentalFile ?: "")
+                    .put("highQuality", it.highQuality))
             }
         })
         o.put("playlists", JSONArray().apply {

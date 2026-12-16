@@ -109,7 +109,9 @@ object Downloads {
             set(item.key) { it.copy(title = title) }
 
             val existing = Library.song(id)
-            if (existing != null && Library.fileOf(existing).exists()) {
+            // A small copy is replaced when the same song is added again with High quality ticked.
+            val upgrade = existing != null && item.highQuality && !existing.highQuality
+            if (existing != null && Library.fileOf(existing).exists() && !upgrade) {
                 Library.addToPlaylist(item.playlistId, id)
                 set(item.key) { it.copy(status = DlStatus.Skipped, progress = 1f, note = "Already on your phone") }
                 return
@@ -143,14 +145,22 @@ object Downloads {
                 thumbFile = thumbName,
                 sourceUrl = item.url,
                 sizeBytes = file.length(),
-                addedAt = System.currentTimeMillis(),
+                addedAt = existing?.addedAt ?: System.currentTimeMillis(),
+                highQuality = item.highQuality,
             )
+            if (existing != null) {
+                // Drop the old small file and its small karaoke copy.
+                if (existing.fileName != song.fileName) Library.fileOf(existing).delete()
+                Library.instrumentalOf(existing)?.delete()
+            }
             Library.addSong(song, item.playlistId)
             set(item.key) {
                 it.copy(status = DlStatus.Done, progress = 1f, note = "%.1f MB".format(file.length() / 1_048_576.0))
             }
             scope.launch { runCatching { LyricsRepo.load(song) } }
-            if (Settings.autoKaraoke.value) Separator.enqueue(listOf(id))
+            // Remake the karaoke copy in high quality if the old small song had one.
+            val hadKaraoke = existing?.instrumentalFile != null
+            if (Settings.autoKaraoke.value || hadKaraoke) Separator.enqueue(listOf(id))
         } catch (e: Exception) {
             set(item.key) { it.copy(status = DlStatus.Failed, note = e.message ?: e.javaClass.simpleName) }
         }

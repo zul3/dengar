@@ -354,7 +354,7 @@ private fun LinkInput(sharedLink: MutableState<String?>) {
                 Column {
                     Text("High quality", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        if (highQuality) "Best audio, about 4 to 5 MB a song" else "Small files, about 1.5 to 2 MB a song",
+                        if (highQuality) "Best audio and karaoke, about 4 to 5 MB a song" else "Small files, about 1.5 to 2 MB a song",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

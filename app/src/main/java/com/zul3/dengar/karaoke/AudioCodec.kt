@@ -86,10 +86,10 @@ fun decodeToPcm(src: File, out: File, onProgress: (Float) -> Unit = {}): PcmInfo
 }
 
 /**
- * Encodes 16-bit stereo PCM into a small file: Opus in Ogg at 64 kbps on Android 10+,
- * otherwise AAC in m4a at 96 kbps.
+ * Encodes 16-bit stereo PCM: Opus in Ogg on Android 10+, otherwise AAC in m4a.
+ * Small: Opus 64 kbps or AAC 96 kbps. High quality: Opus 160 kbps or AAC 256 kbps.
  */
-class PcmEncoder(out: File, private val sampleRate: Int, val opus: Boolean) {
+class PcmEncoder(out: File, private val sampleRate: Int, val opus: Boolean, highQuality: Boolean = false) {
     private val codec: MediaCodec
     private val muxer: MediaMuxer
     private var track = -1
@@ -100,7 +100,13 @@ class PcmEncoder(out: File, private val sampleRate: Int, val opus: Boolean) {
     init {
         val mime = if (opus) MediaFormat.MIMETYPE_AUDIO_OPUS else MediaFormat.MIMETYPE_AUDIO_AAC
         val fmt = MediaFormat.createAudioFormat(mime, sampleRate, 2).apply {
-            setInteger(MediaFormat.KEY_BIT_RATE, if (opus) 64_000 else 96_000)
+            val rate = when {
+                opus && highQuality -> 160_000
+                opus -> 64_000
+                highQuality -> 256_000
+                else -> 96_000
+            }
+            setInteger(MediaFormat.KEY_BIT_RATE, rate)
             if (!opus) setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
         }
