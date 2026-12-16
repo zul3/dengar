@@ -7,3 +7,6 @@ local.properties
 *.keystore
 captures/
 .DS_Store
+
+# The app signing key is kept on purpose (private repo), so updates install over old versions.
+!signing/dengar.jks

@@ -38,6 +38,7 @@ object UpdateLog {
             "16 Dec 2026", "Update log",
             listOf(
                 "New Update log in the menu, showing the 5 latest updates.",
+                "Dengar now has a permanent signing key. Reinstall once, then every update installs over it.",
             ),
         ),
         AppUpdate(
