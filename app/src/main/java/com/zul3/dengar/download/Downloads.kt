@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.zul3.dengar.data.Library
+import com.zul3.dengar.data.Settings
 import com.zul3.dengar.data.Song
+import com.zul3.dengar.karaoke.Separator
 import com.zul3.dengar.lyrics.LyricsRepo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,7 @@ data class DlItem(
     val url: String,
     val title: String,
     val playlistId: String?,
+    val highQuality: Boolean = false,
     val status: DlStatus = DlStatus.Queued,
     val progress: Float = 0f,
     val note: String? = null,
@@ -46,18 +49,20 @@ object Downloads {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
 
-    fun start(ctx: Context, link: String) {
+    fun start(ctx: Context, link: String, highQuality: Boolean = false) {
         val url = YouTube.extractUrl(link) ?: link.trim()
         ContextCompat.startForegroundService(
-            ctx, Intent(ctx, DownloadService::class.java).putExtra(DownloadService.EXTRA_URL, url)
+            ctx, Intent(ctx, DownloadService::class.java)
+                .putExtra(DownloadService.EXTRA_URL, url)
+                .putExtra(DownloadService.EXTRA_HQ, highQuality)
         )
     }
 
-    internal fun enqueue(url: String) {
+    internal fun enqueue(url: String, highQuality: Boolean = false) {
         _pending.update { it + 1 }
         scope.launch {
             try {
-                mutex.withLock { process(url) }
+                mutex.withLock { process(url, highQuality) }
             } finally {
                 _pending.update { it - 1 }
             }
@@ -73,20 +78,20 @@ object Downloads {
         _items.update { list -> list.map { if (it.key == key) change(it) else it } }
     }
 
-    private fun process(url: String) {
+    private fun process(url: String, hq: Boolean) {
         try {
             if (YouTube.isPlaylist(url)) {
                 _message.value = "Reading playlist…"
                 val pl = YouTube.playlist(url)
                 Library.upsertPlaylist(pl.id, pl.name, url)
                 val newItems = pl.items.map {
-                    DlItem(UUID.randomUUID().toString(), it.url, it.name ?: it.url, pl.id)
+                    DlItem(UUID.randomUUID().toString(), it.url, it.name ?: it.url, pl.id, hq)
                 }
                 _items.update { it + newItems }
                 _message.value = "Playlist \"${pl.name}\": ${newItems.size} songs"
                 newItems.forEach { downloadOne(it) }
             } else {
-                val item = DlItem(UUID.randomUUID().toString(), url, "Reading link…", null)
+                val item = DlItem(UUID.randomUUID().toString(), url, "Reading link…", null, hq)
                 _items.update { it + item }
                 downloadOne(item)
             }
@@ -110,7 +115,7 @@ object Downloads {
                 return
             }
 
-            val stream = YouTube.pickAudio(info)
+            val stream = YouTube.pickAudio(info, item.highQuality)
             val file = File(Library.musicDir, "$id.${YouTube.extensionFor(stream)}")
             var lastUpdate = 0L
             YouTube.download(stream.content, file) { done, total ->
@@ -145,6 +150,7 @@ object Downloads {
                 it.copy(status = DlStatus.Done, progress = 1f, note = "%.1f MB".format(file.length() / 1_048_576.0))
             }
             scope.launch { runCatching { LyricsRepo.load(song) } }
+            if (Settings.autoKaraoke.value) Separator.enqueue(listOf(id))
         } catch (e: Exception) {
             set(item.key) { it.copy(status = DlStatus.Failed, note = e.message ?: e.javaClass.simpleName) }
         }

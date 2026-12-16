@@ -18,6 +18,8 @@ data class Song(
     val sourceUrl: String,
     val sizeBytes: Long,
     val addedAt: Long,
+    /** AI karaoke (minus one) version, if made. */
+    val instrumentalFile: String? = null,
 )
 
 data class Playlist(
@@ -32,6 +34,7 @@ data class LibraryState(
     val playlists: List<Playlist> = emptyList(),
 ) {
     val totalBytes: Long get() = songs.sumOf { it.sizeBytes }
+    val karaokeCount: Int get() = songs.count { it.instrumentalFile != null }
     fun song(id: String) = songs.firstOrNull { it.id == id }
 }
 
@@ -57,6 +60,13 @@ object Library {
     fun fileOf(song: Song) = File(musicDir, song.fileName)
     fun thumbOf(song: Song) = song.thumbFile?.let { File(thumbDir, it) }?.takeIf { it.exists() }
     fun song(id: String) = _state.value.song(id)
+    fun instrumentalOf(song: Song) = song.instrumentalFile?.let { File(musicDir, it) }?.takeIf { it.exists() }
+
+    @Synchronized
+    fun setInstrumental(id: String, fileName: String) {
+        val s = _state.value
+        commit(s.copy(songs = s.songs.map { if (it.id == id) it.copy(instrumentalFile = fileName) else it }))
+    }
 
     @Synchronized
     fun upsertPlaylist(id: String, name: String, sourceUrl: String?) {
@@ -96,6 +106,7 @@ object Library {
         s.songs.filter { it.id in ids }.forEach { song ->
             fileOf(song).delete()
             thumbOf(song)?.delete()
+            instrumentalOf(song)?.delete()
             File(lyricsDir, "${song.id}.json").delete()
         }
         commit(
@@ -147,6 +158,8 @@ object Library {
                     sourceUrl = it.optString("sourceUrl"),
                     sizeBytes = it.optLong("sizeBytes"),
                     addedAt = it.optLong("addedAt"),
+                    instrumentalFile = it.optString("instrumentalFile").ifBlank { null }
+                        ?.takeIf { f -> File(musicDir, f).exists() },
                 )
             }.filter { File(musicDir, it.fileName).exists() }
             val playlists = o.optJSONArray("playlists").objects().map { p ->
@@ -169,7 +182,8 @@ object Library {
                     .put("id", it.id).put("title", it.title).put("artist", it.artist)
                     .put("durationSec", it.durationSec).put("fileName", it.fileName)
                     .put("thumbFile", it.thumbFile ?: "").put("sourceUrl", it.sourceUrl)
-                    .put("sizeBytes", it.sizeBytes).put("addedAt", it.addedAt))
+                    .put("sizeBytes", it.sizeBytes).put("addedAt", it.addedAt)
+                    .put("instrumentalFile", it.instrumentalFile ?: ""))
             }
         })
         o.put("playlists", JSONArray().apply {

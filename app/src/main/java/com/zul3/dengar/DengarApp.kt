@@ -4,6 +4,8 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import com.zul3.dengar.data.Library
+import com.zul3.dengar.data.Settings
+import com.zul3.dengar.karaoke.Separator
 import com.zul3.dengar.download.NpDownloader
 import org.schabi.newpipe.extractor.NewPipe
 
@@ -12,9 +14,11 @@ class DengarApp : Application() {
         super.onCreate()
         NewPipe.init(NpDownloader())
         Library.init(this)
+        Settings.init(this)
+        Separator.init(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_DOWNLOADS, "Downloads", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(CHANNEL_DOWNLOADS, "Downloads and karaoke", NotificationManager.IMPORTANCE_LOW)
         )
     }
 

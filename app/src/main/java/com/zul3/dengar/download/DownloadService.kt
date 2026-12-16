@@ -11,6 +11,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.zul3.dengar.DengarApp
 import com.zul3.dengar.R
+import com.zul3.dengar.karaoke.Separator
 import com.zul3.dengar.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,13 +35,26 @@ class DownloadService : Service() {
         } else {
             startForeground(NOTIF_ID, n)
         }
-        intent?.getStringExtra(EXTRA_URL)?.let { Downloads.enqueue(it) }
+        intent?.getStringExtra(EXTRA_URL)?.let { Downloads.enqueue(it, intent.getBooleanExtra(EXTRA_HQ, false)) }
+        intent?.getStringArrayExtra(EXTRA_KARAOKE_IDS)?.let { Separator.enqueue(it.toList()) }
         if (watcher == null) {
             watcher = scope.launch {
-                combine(Downloads.pending, Downloads.items) { p, items -> p to items }.collect { (pending, items) ->
-                    if (pending == 0) {
+                combine(
+                    Downloads.pending, Downloads.items, Separator.pending, Separator.jobs, Separator.modelProgress,
+                ) { p, items, kp, jobs, model -> Snapshot(p, items, kp, jobs, model) }.collect { snap ->
+                    val items = snap.items
+                    if (snap.downloads + snap.karaoke == 0) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
+                    } else if (snap.downloads == 0) {
+                        val text = when {
+                            snap.model != null -> "Getting the AI model (one time): ${(snap.model * 100).toInt()}%"
+                            else -> snap.jobs.entries.firstOrNull { it.value >= 0 }?.let { (id, p) ->
+                                "${com.zul3.dengar.data.Library.song(id)?.title ?: "Song"}: ${(p * 100).toInt()}%"
+                            } ?: "Waiting…"
+                        }
+                        getSystemService(NotificationManager::class.java)
+                            .notify(NOTIF_ID, notification(text, 0, 0, "Making karaoke version (${snap.karaoke} left)"))
                     } else {
                         val total = items.size
                         val finished = items.count { it.status != DlStatus.Queued && it.status != DlStatus.Working }
@@ -54,13 +68,21 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(text: String, done: Int, total: Int): Notification {
+    private data class Snapshot(
+        val downloads: Int,
+        val items: List<DlItem>,
+        val karaoke: Int,
+        val jobs: Map<String, Float>,
+        val model: Float?,
+    )
+
+    private fun notification(text: String, done: Int, total: Int, title: String? = null): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, DengarApp.CHANNEL_DOWNLOADS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (total > 0) "Downloading $done of $total" else "Downloading")
+            .setContentTitle(title ?: if (total > 0) "Downloading $done of $total" else "Downloading")
             .setContentText(text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -76,6 +98,8 @@ class DownloadService : Service() {
 
     companion object {
         const val EXTRA_URL = "url"
+        const val EXTRA_HQ = "hq"
+        const val EXTRA_KARAOKE_IDS = "karaoke_ids"
         private const val NOTIF_ID = 42
     }
 }

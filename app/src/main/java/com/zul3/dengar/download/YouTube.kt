@@ -48,15 +48,16 @@ object YouTube {
      * Picks the smallest audio stream that still sounds fine.
      * Opus is preferred: around 50 to 70 kbps it sounds close to a 128 kbps MP3,
      * at roughly half the size. Falls back to the smallest AAC (m4a).
+     * With [highQuality], picks the best audio-only stream instead (usually Opus 128 to 160 kbps).
      */
-    fun pickAudio(info: StreamInfo): AudioStream {
+    fun pickAudio(info: StreamInfo, highQuality: Boolean = false): AudioStream {
         val usable = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
         if (usable.isEmpty()) throw IOException("No downloadable audio for this video")
         val original = usable.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
             .ifEmpty { usable }
         val opus = original.filter { it.format == MediaFormat.WEBMA_OPUS }
         val pool = opus.ifEmpty { original.filter { it.format == MediaFormat.M4A } }.ifEmpty { original }
-        return pool.minBy { kbps(it) }
+        return if (highQuality) pool.maxBy { kbps(it) } else pool.minBy { kbps(it) }
     }
 
     fun extensionFor(s: AudioStream): String = when (s.format) {

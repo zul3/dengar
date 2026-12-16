@@ -30,6 +30,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -48,12 +49,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zul3.dengar.data.Song
+import com.zul3.dengar.karaoke.Separator
 import com.zul3.dengar.lyrics.LyricLine
 import com.zul3.dengar.lyrics.Lyrics
 import com.zul3.dengar.lyrics.LyricsRepo
@@ -136,7 +139,7 @@ fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FilterChip(
                     selected = karaoke,
-                    onClick = { Karaoke.set(!karaoke) },
+                    onClick = { player.setKaraoke(!karaoke) },
                     label = { Text(if (karaoke) "Karaoke on" else "Karaoke") },
                     leadingIcon = { Icon(Icons.Default.Mic, null, Modifier.size(18.dp)) },
                     colors = FilterChipDefaults.filterChipColors(
@@ -148,17 +151,60 @@ fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Switch(checked = follow, onCheckedChange = { follow = it })
             }
-            if (karaoke) {
-                Text(
-                    "Minus one: vocals are made much quieter. Some songs keep a faint voice.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            KaraokeStatus(song, karaoke, player)
 
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp)) {
                 LyricsPanel(song, position, follow, onSeek = { player.seekTo(it) })
             }
+        }
+    }
+}
+
+@Composable
+private fun KaraokeStatus(song: Song, karaoke: Boolean, player: PlayerConnection) {
+    val ctx = LocalContext.current
+    val jobs by Separator.jobs.collectAsStateWithLifecycle()
+    val model by Separator.modelProgress.collectAsStateWithLifecycle()
+    val errors by Separator.errors.collectAsStateWithLifecycle()
+    val job = jobs[song.id]
+
+    // When the AI version finishes while karaoke is on, switch to it.
+    LaunchedEffect(song.instrumentalFile) {
+        if (song.instrumentalFile != null && Karaoke.enabled) player.setKaraoke(true)
+    }
+
+    val small = MaterialTheme.typography.bodySmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth()) {
+        when {
+            song.instrumentalFile != null -> Text(
+                if (karaoke) "Playing the AI minus-one version" else "AI karaoke version ready. Turn on Karaoke to use it.",
+                style = small, color = muted,
+            )
+            job != null -> {
+                val m = model
+                Text(
+                    when {
+                        m != null -> "Getting the AI model (one time, 35 MB): ${(m * 100).toInt()}%"
+                        job < 0f -> "Waiting to make the AI karaoke version…"
+                        else -> "Making AI karaoke version: ${(job * 100).toInt()}%"
+                    },
+                    style = small, color = muted,
+                )
+                val p = m ?: job
+                if (p >= 0f) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
+            else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (karaoke) "Quick vocal cut for now. Some voice may remain." else "Remove the singer with AI (about 1 to 2 min).",
+                    style = small, color = muted, modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { Separator.request(ctx, listOf(song.id)) }) { Text("Make AI karaoke") }
+            }
+        }
+        errors[song.id]?.let {
+            Text("Couldn't make the karaoke version: $it", style = small, color = MaterialTheme.colorScheme.error)
         }
     }
 }

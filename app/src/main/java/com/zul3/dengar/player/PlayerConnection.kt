@@ -28,6 +28,10 @@ class PlayerConnection {
 
     private var future: ListenableFuture<MediaController>? = null
 
+    companion object {
+        const val INST = "inst:"
+    }
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = sync(player)
     }
@@ -54,7 +58,7 @@ class PlayerConnection {
     }
 
     private fun sync(p: Player) {
-        currentId = p.currentMediaItem?.mediaId
+        currentId = p.currentMediaItem?.mediaId?.removePrefix(INST)
         isPlaying = p.isPlaying
         durationMs = p.duration.coerceAtLeast(0L)
         hasNext = p.hasNextMediaItem()
@@ -63,24 +67,47 @@ class PlayerConnection {
 
     fun position(): Long = controller?.currentPosition ?: 0L
 
+    private fun itemFor(song: Song, karaoke: Boolean): MediaItem {
+        val inst = if (karaoke) Library.instrumentalOf(song) else null
+        return MediaItem.Builder()
+            .setMediaId(if (inst != null) INST + song.id else song.id)
+            .setUri(Uri.fromFile(inst ?: Library.fileOf(song)))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(song.title)
+                    .setArtist(if (inst != null) "${song.artist} · Karaoke" else song.artist)
+                    .setArtworkUri(Library.thumbOf(song)?.let { Uri.fromFile(it) })
+                    .build()
+            )
+            .build()
+    }
+
     fun play(queue: List<Song>, startIndex: Int) {
         val c = controller ?: return
-        val items = queue.map { song ->
-            MediaItem.Builder()
-                .setMediaId(song.id)
-                .setUri(Uri.fromFile(Library.fileOf(song)))
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(song.title)
-                        .setArtist(song.artist)
-                        .setArtworkUri(Library.thumbOf(song)?.let { Uri.fromFile(it) })
-                        .build()
-                )
-                .build()
-        }
+        val items = queue.map { itemFor(it, Karaoke.enabled) }
         c.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex.coerceAtLeast(0)), 0L)
         c.prepare()
         c.play()
+    }
+
+    /**
+     * Turns karaoke on or off. Songs with an AI minus-one file switch to it, keeping
+     * the same spot in the song. Others use the live vocal cut.
+     */
+    fun setKaraoke(on: Boolean) {
+        Karaoke.set(on)
+        val c = controller ?: return
+        val cur = c.currentMediaItemIndex
+        val pos = c.currentPosition
+        for (i in 0 until c.mediaItemCount) {
+            val item = c.getMediaItemAt(i)
+            val song = Library.song(item.mediaId.removePrefix(INST)) ?: continue
+            val wanted = itemFor(song, on)
+            if (wanted.mediaId != item.mediaId) {
+                c.replaceMediaItem(i, wanted)
+                if (i == cur) c.seekTo(cur, pos)
+            }
+        }
     }
 
     fun toggle() {
@@ -96,7 +123,7 @@ class PlayerConnection {
     fun forget(ids: Set<String>) {
         val c = controller ?: return
         for (i in c.mediaItemCount - 1 downTo 0) {
-            if (c.getMediaItemAt(i).mediaId in ids) c.removeMediaItem(i)
+            if (c.getMediaItemAt(i).mediaId.removePrefix(INST) in ids) c.removeMediaItem(i)
         }
     }
 }

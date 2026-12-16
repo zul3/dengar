@@ -22,6 +22,13 @@ object Karaoke {
     var enabled = false
         private set
 
+    /** True while the player is on an AI-made minus-one file, so the live vocal cut stays off. */
+    @Volatile
+    var playingInstrumental = false
+
+    /** Live vocal cut is used only for songs that don't have an AI karaoke version yet. */
+    val liveCut: Boolean get() = enabled && !playingInstrumental
+
     fun set(value: Boolean) {
         enabled = value
         _on.value = value
@@ -29,7 +36,7 @@ object Karaoke {
 }
 
 /**
- * Live vocal remover. Lead vocals are usually mixed equally into left and right,
+ * Quick live vocal remover, used until a song has its AI karaoke version. Lead vocals are usually mixed equally into left and right,
  * so subtracting one channel from the other cancels them, while instruments
  * panned to the sides stay. Bass and kick drum also sit in the centre, so the
  * low end of the original is kept with a low-pass filter. Switching fades over
@@ -69,7 +76,7 @@ class KaraokeProcessor : BaseAudioProcessor() {
         val size = inputBuffer.remaining()
         if (size == 0) return
         val out = replaceOutputBuffer(size)
-        val target = if (Karaoke.enabled) 1f else 0f
+        val target = if (Karaoke.liveCut) 1f else 0f
         while (inputBuffer.remaining() >= 4) {
             val l = inputBuffer.short.toFloat()
             val r = inputBuffer.short.toFloat()
@@ -100,6 +107,6 @@ class KaraokeProcessor : BaseAudioProcessor() {
 
     override fun onFlush() {
         x1 = 0f; x2 = 0f; y1 = 0f; y2 = 0f
-        mix = if (Karaoke.enabled) 1f else 0f
+        mix = if (Karaoke.liveCut) 1f else 0f
     }
 }

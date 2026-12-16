@@ -13,8 +13,15 @@ For personal use only.
 - **Lyrics.** Time-synced lyrics from [LRCLIB](https://lrclib.net). Turn on *Follow music*
   to auto-scroll with the current line highlighted, or turn it off and scroll yourself.
   Tap a line to jump there. Falls back to plain lyrics, or says when none are found.
-- **Karaoke (minus one).** A live vocal remover cancels the centre-panned lead vocal
-  while keeping bass and drums. Works offline with no extra storage. Some songs keep a faint voice.
+- **High quality option.** Tick *High quality* to save YouTube's best audio-only stream
+  (usually Opus 128 to 160 kbps, about 4 to 5 MB a song) instead of the small one.
+- **Karaoke (minus one), with AI.** Tap *Make AI karaoke* on a song (or select several and
+  tap the mic, or turn on auto in the menu). Dengar runs Deezer's open-source
+  [Spleeter](https://github.com/deezer/spleeter) 2-stem model (MIT licence) on the phone, using the
+  ONNX export from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and
+  ONNX Runtime. The model (about 35 MB) downloads once and is checked with SHA-256.
+  The instrumental is saved as Opus at 64 kbps (AAC on Android 9 and older).
+  Songs without an AI version use a quick live vocal cut instead.
 - **Select and delete.** Long-press songs or playlists to select several, then delete.
 - **Background play** with lock-screen and notification controls.
 

@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -45,6 +47,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,7 +86,9 @@ import com.zul3.dengar.R
 import com.zul3.dengar.data.Library
 import com.zul3.dengar.data.LibraryState
 import com.zul3.dengar.data.Playlist
+import com.zul3.dengar.data.Settings
 import com.zul3.dengar.data.Song
+import com.zul3.dengar.karaoke.Separator
 import com.zul3.dengar.download.DlItem
 import com.zul3.dengar.download.DlStatus
 import com.zul3.dengar.download.Downloads
@@ -135,6 +141,7 @@ private fun HomeScreen(
     onOpenPlaylist: (String) -> Unit,
     onOpenPlayer: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     var tab by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirm by remember { mutableStateOf(false) }
@@ -148,6 +155,7 @@ private fun HomeScreen(
             if (selected.isNotEmpty()) {
                 SelectionBar(
                     count = selected.size,
+                    onKaraoke = if (tab == 0) ({ Separator.request(ctx, selected); selected = emptySet() }) else null,
                     onClose = { selected = emptySet() },
                     onSelectAll = {
                         selected = if (tab == 0) songs.map { it.id }.toSet() else lib.playlists.map { it.id }.toSet()
@@ -257,6 +265,22 @@ private fun BrandBar(lib: LibraryState) {
                 }
             }
         },
+        actions = {
+            var menu by remember { mutableStateOf(false) }
+            val auto by Settings.autoKaraoke.collectAsStateWithLifecycle()
+            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Settings") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Make AI karaoke after each download") },
+                    leadingIcon = { Checkbox(checked = auto, onCheckedChange = null) },
+                    onClick = { Settings.setAutoKaraoke(!auto) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Tip: long-press songs to select, then tap the mic to make karaoke versions") },
+                    onClick = { menu = false },
+                )
+            }
+        },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
     )
 }
@@ -272,11 +296,18 @@ fun Logo(size: Dp) {
 }
 
 @Composable
-private fun SelectionBar(count: Int, onClose: () -> Unit, onSelectAll: () -> Unit, onDelete: () -> Unit) {
+private fun SelectionBar(
+    count: Int,
+    onClose: () -> Unit,
+    onSelectAll: () -> Unit,
+    onDelete: () -> Unit,
+    onKaraoke: (() -> Unit)? = null,
+) {
     TopAppBar(
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Cancel") } },
         title = { Text("$count selected") },
         actions = {
+            if (onKaraoke != null) IconButton(onClick = onKaraoke) { Icon(Icons.Default.Mic, "Make AI karaoke versions") }
             IconButton(onClick = onSelectAll) { Icon(Icons.Default.SelectAll, "Select all") }
             IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
         },
@@ -289,10 +320,11 @@ private fun LinkInput(sharedLink: MutableState<String?>) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var text by remember { mutableStateOf("") }
+    var highQuality by remember { mutableStateOf(false) }
 
     LaunchedEffect(sharedLink.value) {
         sharedLink.value?.let {
-            Downloads.start(ctx, it)
+            Downloads.start(ctx, it, highQuality)
             sharedLink.value = null
         }
     }
@@ -314,9 +346,22 @@ private fun LinkInput(sharedLink: MutableState<String?>) {
                     }
                 },
             )
-            Spacer(Modifier.size(8.dp))
+            Row(
+                Modifier.fillMaxWidth().clickable { highQuality = !highQuality },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = highQuality, onCheckedChange = { highQuality = it })
+                Column {
+                    Text("High quality", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (highQuality) "Best audio, about 4 to 5 MB a song" else "Small files, about 1.5 to 2 MB a song",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Button(
-                onClick = { Downloads.start(ctx, text); text = "" },
+                onClick = { Downloads.start(ctx, text, highQuality); text = "" },
                 enabled = text.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -440,6 +485,9 @@ private fun SongRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (song.instrumentalFile != null) {
+            Icon(Icons.Default.Mic, "Has karaoke version", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
         }
     }
 }
