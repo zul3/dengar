@@ -18,7 +18,8 @@ For personal use only.
   Its karaoke copy is high quality too. Adding a small song again with the box ticked
   replaces it, and remakes its karaoke copy if it had one.
 - **Karaoke (minus one), with AI.** Tap *Make AI karaoke* on a song (or select several and
-  tap the mic, or turn on auto in the menu). Dengar runs Deezer's open-source
+  tap the mic). Tap ⋮ on a song to make or delete its karaoke version. Nothing is made
+  automatically. Dengar runs Deezer's open-source
   [Spleeter](https://github.com/deezer/spleeter) 2-stem model (MIT licence) on the phone, using the
   ONNX export from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and
   ONNX Runtime. The model (about 35 MB) downloads once and is checked with SHA-256.

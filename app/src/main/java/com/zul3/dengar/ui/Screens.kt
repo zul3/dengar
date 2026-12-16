@@ -86,12 +86,12 @@ import com.zul3.dengar.R
 import com.zul3.dengar.data.Library
 import com.zul3.dengar.data.LibraryState
 import com.zul3.dengar.data.Playlist
-import com.zul3.dengar.data.Settings
 import com.zul3.dengar.data.Song
 import com.zul3.dengar.karaoke.Separator
 import com.zul3.dengar.download.DlItem
 import com.zul3.dengar.download.DlStatus
 import com.zul3.dengar.download.Downloads
+import com.zul3.dengar.player.Karaoke
 import com.zul3.dengar.player.PlayerConnection
 
 private sealed interface Screen {
@@ -195,6 +195,7 @@ private fun HomeScreen(
                                     else player.play(songs, songs.indexOf(song))
                                 },
                                 onLongClick = { selected = selected.toggle(song.id) },
+                                onDeleteKaraoke = { deleteKaraoke(player, song.id, current?.id) },
                             )
                         }
                     }
@@ -271,20 +272,14 @@ private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit) {
         },
         actions = {
             var menu by remember { mutableStateOf(false) }
-            val auto by Settings.autoKaraoke.collectAsStateWithLifecycle()
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Settings") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text("Make AI karaoke after each download") },
-                    leadingIcon = { Checkbox(checked = auto, onCheckedChange = null) },
-                    onClick = { Settings.setAutoKaraoke(!auto) },
-                )
                 DropdownMenuItem(
                     text = { Text("Update log") },
                     onClick = { menu = false; onOpenLog() },
                 )
                 DropdownMenuItem(
-                    text = { Text("Tip: long-press songs to select, then tap the mic to make karaoke versions") },
+                    text = { Text("Tip: tap ⋮ on a song to make or delete its karaoke version. Long-press to select several.") },
                     onClick = { menu = false },
                 )
             }
@@ -383,11 +378,16 @@ private fun LinkInput(sharedLink: MutableState<String?>) {
 
 @Composable
 private fun DownloadPanel() {
+    val ctx = LocalContext.current
     val items by Downloads.items.collectAsStateWithLifecycle()
     val message by Downloads.message.collectAsStateWithLifecycle()
+    var detail by remember { mutableStateOf<DlItem?>(null) }
     if (items.isEmpty() && message == null) return
-    val done = items.count { it.status != DlStatus.Queued && it.status != DlStatus.Working }
-    val active = items.any { it.status == DlStatus.Queued || it.status == DlStatus.Working }
+    val saved = items.count { it.status == DlStatus.Done || it.status == DlStatus.Skipped }
+    val failed = items.count { it.status == DlStatus.Failed }
+    val left = items.count { it.status == DlStatus.Queued || it.status == DlStatus.Working }
+    // Failed songs first, so they are easy to see.
+    val shown = remember(items) { items.sortedBy { if (it.status == DlStatus.Failed) 0 else 1 } }
 
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -396,25 +396,50 @@ private fun DownloadPanel() {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (items.isEmpty()) "Downloads" else "Downloaded $done of ${items.size}",
+                    when {
+                        items.isEmpty() -> "Downloads"
+                        left > 0 -> "Saved $saved of ${items.size}, $left left"
+                        else -> "Saved $saved of ${items.size}"
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
-                if (!active) TextButton(onClick = { Downloads.clearFinished() }) { Text("Clear") }
+                if (left == 0) TextButton(onClick = { Downloads.clearFinished() }) { Text("Clear") }
             }
             message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (failed > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "$failed failed. Tap one to see why.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (left == 0) TextButton(onClick = { Downloads.retryFailed(ctx) }) { Text("Retry failed") }
+                }
+            }
             if (items.isNotEmpty()) {
-                LazyColumn(Modifier.heightIn(max = 180.dp)) {
-                    items(items, key = { it.key }) { DownloadRow(it) }
+                LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                    items(shown, key = { it.key }) { item ->
+                        DownloadRow(item, onClick = { if (item.status == DlStatus.Failed) detail = item })
+                    }
                 }
             }
         }
     }
+    detail?.let { d ->
+        AlertDialog(
+            onDismissRequest = { detail = null },
+            title = { Text(d.title) },
+            text = { Text(d.error ?: d.note ?: "") },
+            confirmButton = { TextButton(onClick = { detail = null }) { Text("OK") } },
+        )
+    }
 }
 
 @Composable
-private fun DownloadRow(item: DlItem) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+private fun DownloadRow(item: DlItem, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             when (item.status) {
                 DlStatus.Done, DlStatus.Skipped -> Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -423,8 +448,8 @@ private fun DownloadRow(item: DlItem) {
             }
             Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp).weight(1f))
             item.note?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 8.dp).width(120.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp).width(140.dp))
             }
         }
         if (item.status == DlStatus.Working) {
@@ -471,7 +496,13 @@ private fun SongRow(
     playing: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onDeleteKaraoke: () -> Unit,
 ) {
+    val ctx = LocalContext.current
+    val jobs by Separator.jobs.collectAsStateWithLifecycle()
+    val making = jobs[song.id]
+    var menu by remember { mutableStateOf(false) }
+    var askDelete by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -496,8 +527,50 @@ private fun SongRow(
         }
         if (song.instrumentalFile != null) {
             Icon(Icons.Default.Mic, "Has karaoke version", tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(20.dp))
+        } else if (making != null) {
+            Text("Karaoke ${(making * 100).toInt()}%", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary)
+        }
+        if (!selecting) {
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Song options") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    when {
+                        song.instrumentalFile != null -> DropdownMenuItem(
+                            text = { Text("Delete karaoke version") },
+                            leadingIcon = { Icon(Icons.Default.Delete, null) },
+                            onClick = { menu = false; askDelete = true },
+                        )
+                        making != null -> DropdownMenuItem(
+                            text = { Text("Making karaoke version…") },
+                            leadingIcon = { Icon(Icons.Default.Mic, null) },
+                            onClick = { menu = false },
+                        )
+                        else -> DropdownMenuItem(
+                            text = { Text("Make karaoke version") },
+                            leadingIcon = { Icon(Icons.Default.Mic, null) },
+                            onClick = { menu = false; Separator.request(ctx, listOf(song.id)) },
+                        )
+                    }
+                }
+            }
         }
     }
+    if (askDelete) {
+        AlertDialog(
+            onDismissRequest = { askDelete = false },
+            title = { Text("Delete karaoke version?") },
+            text = { Text("The song stays. You can make the karaoke version again later.") },
+            confirmButton = { TextButton(onClick = { askDelete = false; onDeleteKaraoke() }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun deleteKaraoke(player: PlayerConnection, songId: String, currentId: String?) {
+    Library.removeInstrumental(songId)
+    // If that song is playing as karaoke, switch it to the live vocal cut.
+    if (songId == currentId && Karaoke.enabled) player.setKaraoke(true)
 }
 
 @Composable
@@ -580,6 +653,7 @@ private fun PlaylistScreen(
                             else player.play(songs, songs.indexOf(song))
                         },
                         onLongClick = { selected = selected.toggle(song.id) },
+                        onDeleteKaraoke = { deleteKaraoke(player, song.id, current?.id) },
                     )
                 }
             }

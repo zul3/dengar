@@ -35,6 +35,16 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "16 Dec 2026", "Lyrics timing, download fixes, karaoke by choice",
+            listOf(
+                "Lyrics are matched to a recording of the same length, so they follow the song better.",
+                "Earlier and Later buttons fix the timing. Long-press the line being sung to line them all up.",
+                "Downloads that YouTube refuses are tried again with fresh links, then from YouTube Music.",
+                "Retry failed button, and tap a failed song to see why.",
+                "Karaoke is only made when you ask: tap ⋮ on a song to make or delete it.",
+            ),
+        ),
+        AppUpdate(
             "16 Dec 2026", "Update log",
             listOf(
                 "New Update log in the menu, showing the 5 latest updates.",

@@ -64,6 +64,14 @@ object Library {
     fun song(id: String) = _state.value.song(id)
     fun instrumentalOf(song: Song) = song.instrumentalFile?.let { File(musicDir, it) }?.takeIf { it.exists() }
 
+    /** Deletes a song's karaoke copy, keeping the song. */
+    @Synchronized
+    fun removeInstrumental(id: String) {
+        val s = _state.value
+        s.song(id)?.let { instrumentalOf(it)?.delete() }
+        commit(s.copy(songs = s.songs.map { if (it.id == id) it.copy(instrumentalFile = null) else it }))
+    }
+
     @Synchronized
     fun setInstrumental(id: String, fileName: String) {
         val s = _state.value

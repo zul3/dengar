@@ -10,8 +10,11 @@ import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import java.io.File
 import java.io.IOException
+import kotlin.math.abs
 
 object YouTube {
     private val listParam = Regex("[?&]list=([A-Za-z0-9_-]+)")
@@ -50,14 +53,38 @@ object YouTube {
      * at roughly half the size. Falls back to the smallest AAC (m4a).
      * With [highQuality], picks the best audio-only stream instead (usually Opus 128 to 160 kbps).
      */
-    fun pickAudio(info: StreamInfo, highQuality: Boolean = false): AudioStream {
+    fun pickAudio(info: StreamInfo, highQuality: Boolean = false, preferAac: Boolean = false): AudioStream {
         val usable = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
         if (usable.isEmpty()) throw IOException("No downloadable audio for this video")
         val original = usable.filter { it.audioTrackType == null || it.audioTrackType == AudioTrackType.ORIGINAL }
             .ifEmpty { usable }
         val opus = original.filter { it.format == MediaFormat.WEBMA_OPUS }
-        val pool = opus.ifEmpty { original.filter { it.format == MediaFormat.M4A } }.ifEmpty { original }
+        val aac = original.filter { it.format == MediaFormat.M4A }
+        // On a retry, the other format sometimes downloads when the first was refused.
+        val pool = (if (preferAac) aac.ifEmpty { opus } else opus.ifEmpty { aac }).ifEmpty { original }
         return if (highQuality) pool.maxBy { kbps(it) } else pool.minBy { kbps(it) }
+    }
+
+    /**
+     * Finds the same song on YouTube Music (usually the label's audio upload), for videos
+     * YouTube won't share. Only accepts a song whose length is within 10 seconds.
+     * Returns a watch link, or null.
+     */
+    fun findMusicCopy(title: String, artist: String, durationSec: Long): String? {
+        val clean = title
+            .replace(Regex("\\s*[(\\[][^)\\]]*(official|video|lyric|audio|hd|4k|mv)[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        val query = if (artist.isNotBlank() && !clean.contains(artist, ignoreCase = true)) "$artist $clean" else clean
+        val service = ServiceList.YouTube
+        val handler = service.searchQHFactory.fromQuery(
+            query, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "",
+        )
+        val items = SearchInfo.getInfo(service, handler).relatedItems.filterIsInstance<StreamInfoItem>()
+        val best = items.take(5).filter { durationSec <= 0 || it.duration <= 0 || abs(it.duration - durationSec) <= 10 }
+            .minByOrNull { if (durationSec > 0 && it.duration > 0) abs(it.duration - durationSec) else 0L }
+            ?: return null
+        val id = Regex("[?&]v=([A-Za-z0-9_-]{11})").find(best.url)?.groupValues?.get(1) ?: return best.url
+        return "https://www.youtube.com/watch?v=$id"
     }
 
     fun extensionFor(s: AudioStream): String = when (s.format) {

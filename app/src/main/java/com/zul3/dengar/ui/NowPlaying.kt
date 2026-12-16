@@ -1,6 +1,10 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package com.zul3.dengar.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zul3.dengar.data.Settings
 import com.zul3.dengar.data.Song
 import com.zul3.dengar.karaoke.Separator
 import com.zul3.dengar.lyrics.LyricLine
@@ -65,6 +70,7 @@ import com.zul3.dengar.player.PlayerConnection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 @Composable
 fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit) {
@@ -238,15 +244,47 @@ private fun LyricsPanel(song: Song, positionMs: Long, follow: Boolean, onSeek: (
                 modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
             )
         }
-        is Lyrics.Synced -> SyncedLyrics(l.lines, positionMs, follow, onSeek)
+        is Lyrics.Synced -> SyncedLyrics(song, l, positionMs, follow, onSeek)
     }
 }
 
 @Composable
-private fun SyncedLyrics(lines: List<LyricLine>, positionMs: Long, follow: Boolean, onSeek: (Long) -> Unit) {
+private fun SyncedLyrics(song: Song, lyrics: Lyrics.Synced, positionMs: Long, follow: Boolean, onSeek: (Long) -> Unit) {
+    val lines = lyrics.lines
     val state = rememberLazyListState()
+    val offsets by Settings.lyricsOffsets.collectAsStateWithLifecycle()
+    // Positive offset shows each line later. Set with the buttons or by long-pressing a line.
+    val offset = offsets[song.id] ?: 0L
     // Slight lead so the highlight lands as the line is sung.
-    val current = lines.indexOfLast { it.timeMs <= positionMs + 250 }
+    val current = lines.indexOfLast { it.timeMs + offset <= positionMs + 250 }
+    val lengthGap = if (lyrics.lyricsDurationSec > 0 && song.durationSec > 0) song.durationSec - lyrics.lyricsDurationSec else 0.0
+
+    Column(Modifier.fillMaxSize()) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            if (offset == 0L) "Timing" else "Timing %+.1fs".format(offset / 1000.0),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { Settings.setLyricsOffset(song.id, offset - 500) }) { Text("Earlier") }
+        TextButton(onClick = { Settings.setLyricsOffset(song.id, offset + 500) }) { Text("Later") }
+        if (offset != 0L) TextButton(onClick = { Settings.setLyricsOffset(song.id, 0) }) { Text("Reset") }
+    }
+    if (abs(lengthGap) > 3 && offset == 0L) {
+        Text(
+            "These lyrics were timed to a version %d seconds %s. Long-press the line being sung to line them up."
+                .format(abs(lengthGap).toInt(), if (lengthGap > 0) "shorter" else "longer"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else if (offset == 0L) {
+        Text(
+            "Out of time? Long-press the line being sung.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 
     LaunchedEffect(current, follow) {
         if (follow && current >= 0) {
@@ -255,7 +293,7 @@ private fun SyncedLyrics(lines: List<LyricLine>, positionMs: Long, follow: Boole
         }
     }
 
-    LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+    LazyColumn(state = state, modifier = Modifier.weight(1f).fillMaxWidth()) {
         itemsIndexed(lines) { i, line ->
             val isCurrent = i == current
             Text(
@@ -266,10 +304,17 @@ private fun SyncedLyrics(lines: List<LyricLine>, positionMs: Long, follow: Boole
                     i < current -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                     else -> MaterialTheme.colorScheme.onSurface
                 },
-                modifier = Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }.padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .combinedClickable(
+                        onClick = { onSeek((line.timeMs + offset).coerceAtLeast(0)) },
+                        // "This line is being sung now": shift every line to match.
+                        onLongClick = { Settings.setLyricsOffset(song.id, positionMs - line.timeMs) },
+                    )
+                    .padding(vertical = 8.dp),
             )
         }
         item { Spacer(Modifier.size(200.dp)) }
+    }
     }
 }
 
