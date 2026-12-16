@@ -98,6 +98,7 @@ private sealed interface Screen {
     data object Home : Screen
     data class PlaylistView(val id: String) : Screen
     data object NowPlaying : Screen
+    data object Updates : Screen
 }
 
 @Composable
@@ -114,7 +115,9 @@ fun DengarRoot(player: PlayerConnection, sharedLink: MutableState<String?>) {
     when (screen) {
         Screen.Home -> HomeScreen(lib, player, current, sharedLink,
             onOpenPlaylist = { open(Screen.PlaylistView(it)) },
-            onOpenPlayer = { open(Screen.NowPlaying) })
+            onOpenPlayer = { open(Screen.NowPlaying) },
+            onOpenLog = { open(Screen.Updates) })
+        Screen.Updates -> UpdateLogScreen(onBack = ::back)
         is Screen.PlaylistView -> {
             val pl = lib.playlists.firstOrNull { it.id == screen.id }
             if (pl == null) {
@@ -140,6 +143,7 @@ private fun HomeScreen(
     sharedLink: MutableState<String?>,
     onOpenPlaylist: (String) -> Unit,
     onOpenPlayer: () -> Unit,
+    onOpenLog: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var tab by remember { mutableStateOf(0) }
@@ -163,7 +167,7 @@ private fun HomeScreen(
                     onDelete = { confirm = true },
                 )
             } else {
-                BrandBar(lib)
+                BrandBar(lib, onOpenLog)
             }
         },
         bottomBar = { if (current != null) MiniPlayer(current, player, onOpenPlayer) },
@@ -250,7 +254,7 @@ private fun HomeScreen(
 private fun Set<String>.toggle(id: String) = if (id in this) this - id else this + id
 
 @Composable
-private fun BrandBar(lib: LibraryState) {
+private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit) {
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -274,6 +278,10 @@ private fun BrandBar(lib: LibraryState) {
                     text = { Text("Make AI karaoke after each download") },
                     leadingIcon = { Checkbox(checked = auto, onCheckedChange = null) },
                     onClick = { Settings.setAutoKaraoke(!auto) },
+                )
+                DropdownMenuItem(
+                    text = { Text("Update log") },
+                    onClick = { menu = false; onOpenLog() },
                 )
                 DropdownMenuItem(
                     text = { Text("Tip: long-press songs to select, then tap the mic to make karaoke versions") },

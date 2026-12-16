@@ -25,12 +25,6 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # Keeps the same signing key between builds, so new APKs install over old ones.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: dengar-debug-keystore-v1
-
       - name: Load signing key
         env:
           KEYSTORE_B64: ${{ secrets.DENGAR_KEYSTORE_B64 }}

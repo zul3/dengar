@@ -1,0 +1,133 @@
+package com.zul3.dengar.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+
+/** One app update. Add new ones at the top of [UpdateLog.all]. */
+data class AppUpdate(val date: String, val title: String, val changes: List<String>)
+
+object UpdateLog {
+    const val SHOWN = 5
+
+    val all = listOf(
+        AppUpdate(
+            "16 Dec 2026", "Update log",
+            listOf(
+                "New Update log in the menu, showing the 5 latest updates.",
+            ),
+        ),
+        AppUpdate(
+            "16 Dec 2026", "High quality karaoke",
+            listOf(
+                "Songs saved with High quality get a high quality karaoke copy too (Opus 160 kbps).",
+                "Adding a small song again with High quality ticked replaces it.",
+            ),
+        ),
+        AppUpdate(
+            "16 Dec 2026", "AI karaoke and High quality",
+            listOf(
+                "Make AI karaoke removes the voice with the open-source Spleeter model, on your phone.",
+                "Select songs and tap the mic to make several at once, or turn it on for every download.",
+                "New High quality box on the link input. Off by default to keep files small.",
+            ),
+        ),
+        AppUpdate(
+            "16 Dec 2026", "Player fix",
+            listOf("The mini player no longer sits under the phone's navigation bar."),
+        ),
+        AppUpdate(
+            "16 Dec 2026", "First version",
+            listOf(
+                "Paste a YouTube song or playlist link to save it as a small audio file.",
+                "Lyrics that follow the music, or scroll them yourself.",
+                "Karaoke mode, playlists, and select to delete.",
+            ),
+        ),
+    )
+
+    val latest get() = all.take(SHOWN)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UpdateLogScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val version = remember {
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                title = {
+                    Column {
+                        Text("Update log")
+                        if (version.isNotBlank()) {
+                            Text(
+                                "You have version $version",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            )
+        },
+    ) { pad ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(pad),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(UpdateLog.latest) { u ->
+                val isNewest = u === UpdateLog.all.first()
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isNewest) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(u.title, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                if (isNewest) "Newest" else u.date,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        u.changes.forEach { c ->
+                            Text("• $c", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
