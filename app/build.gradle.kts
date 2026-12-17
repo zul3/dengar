@@ -108,6 +108,4 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // AI vocal removal (karaoke): ONNX Runtime runs the Spleeter model on the phone.
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
-    implementation("org.apache.commons:commons-compress:1.28.0")
 }

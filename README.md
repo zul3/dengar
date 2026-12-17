@@ -17,15 +17,24 @@ For personal use only.
   (usually Opus 128 to 160 kbps, about 4 to 5 MB a song) instead of the small one.
   Its karaoke copy is high quality too. Adding a small song again with the box ticked
   replaces it, and remakes its karaoke copy if it had one.
-- **Karaoke (minus one), with AI.** Tap *Make AI karaoke* on a song (or select several and
-  tap the mic). Tap ⋮ on a song to make or delete its karaoke version. Nothing is made
-  automatically. Dengar runs Deezer's open-source
-  [Spleeter](https://github.com/deezer/spleeter) 2-stem model (MIT licence) on the phone, using the
-  ONNX export from [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and
-  ONNX Runtime. The model (about 35 MB) downloads once and is checked with SHA-256.
-  The instrumental is saved as Opus at 64 kbps, or 160 kbps for high quality songs
-  (AAC 96 or 256 kbps on Android 9 and older).
-  Songs without an AI version use a quick live vocal cut instead.
+- **Karaoke (minus one), made online.** Tap ⋮ on a song, then *Make karaoke version*
+  (or select several and tap the mic). Nothing is made automatically, and no AI model is
+  downloaded to the phone. Dengar sends the song to your own free Hugging Face Space,
+  which removes the singer with [Demucs](https://github.com/adefossez/demucs) (MIT licence)
+  and sends back the instrumental as Opus (64 kbps, or 160 kbps for high quality songs).
+  Songs without a karaoke version use a quick live vocal cut instead.
+
+  **Setting up the Space (once):**
+  1. Make a free account at [huggingface.co](https://huggingface.co).
+  2. Create a new Space: SDK *Gradio*, hardware *ZeroGPU*.
+  3. Upload the three files in [`karaoke-space/`](karaoke-space): `app.py`,
+     `requirements.txt`, `packages.txt`. Leave the Space's own README as it is.
+  4. Make a *Read* token at huggingface.co/settings/tokens.
+  5. In Dengar, tap ⋮ > *Karaoke server* and enter the Space name (like
+     `yourname/dengar-karaoke`) and the token.
+
+  Free accounts get 5 minutes of ZeroGPU time a day. A sleeping Space takes a few
+  minutes to wake up for the first song.
 - **Select and delete.** Long-press songs or playlists to select several, then delete.
 - **Background play** with lock-screen and notification controls.
 

@@ -35,6 +35,15 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "17 Dec 2026", "Karaoke made online",
+            listOf(
+                "The on-phone AI karaoke is gone, and its 35 MB model is deleted from your phone.",
+                "Karaoke versions are now made online by Demucs on your own free Hugging Face Space.",
+                "Set it up once in ⋮ > Karaoke server. Then tap ⋮ on a song > Make karaoke version.",
+                "The app is much smaller to download.",
+            ),
+        ),
+        AppUpdate(
             "16 Dec 2026", "Shuffle and loop",
             listOf(
                 "New Shuffle, Loop song and Loop all buttons in the Songs tab, each playlist and Now Playing.",

@@ -94,6 +94,10 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.media3.common.Player
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.zul3.dengar.data.Settings
 import com.zul3.dengar.download.DlItem
 import com.zul3.dengar.download.DlStatus
 import com.zul3.dengar.download.Downloads
@@ -279,8 +283,13 @@ private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit) {
         },
         actions = {
             var menu by remember { mutableStateOf(false) }
+            var server by remember { mutableStateOf(false) }
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Settings") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Karaoke server") },
+                    onClick = { menu = false; server = true },
+                )
                 DropdownMenuItem(
                     text = { Text("Update log") },
                     onClick = { menu = false; onOpenLog() },
@@ -290,8 +299,54 @@ private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit) {
                     onClick = { menu = false },
                 )
             }
+            if (server) KaraokeServerDialog(onDismiss = { server = false })
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+    )
+}
+
+/** Where karaoke versions are made: the user's own free Hugging Face Space. */
+@Composable
+private fun KaraokeServerDialog(onDismiss: () -> Unit) {
+    var space by remember { mutableStateOf(Settings.hfSpace.value) }
+    var token by remember { mutableStateOf(Settings.hfToken.value) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Karaoke server") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Karaoke versions are made online by Demucs on your own free Hugging Face Space. " +
+                        "Nothing extra is downloaded to your phone. It can take a few minutes per song.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "1. Make a free account at huggingface.co.\n" +
+                        "2. Create a new Space. Pick Gradio and ZeroGPU hardware.\n" +
+                        "3. Upload app.py, requirements.txt and packages.txt from the karaoke-space folder of the Dengar repo.\n" +
+                        "4. Make a Read token at huggingface.co/settings/tokens.\n" +
+                        "5. Fill in both boxes below.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                OutlinedTextField(
+                    value = space, onValueChange = { space = it }, singleLine = true,
+                    label = { Text("Space name") }, placeholder = { Text("yourname/dengar-karaoke") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = token, onValueChange = { token = it }, singleLine = true,
+                    label = { Text("Access token") }, placeholder = { Text("hf_…") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { Settings.saveKaraokeServer(space, token); onDismiss() }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -317,7 +372,7 @@ private fun SelectionBar(
         navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Cancel") } },
         title = { Text("$count selected") },
         actions = {
-            if (onKaraoke != null) IconButton(onClick = onKaraoke) { Icon(Icons.Default.Mic, "Make AI karaoke versions") }
+            if (onKaraoke != null) IconButton(onClick = onKaraoke) { Icon(Icons.Default.Mic, "Make karaoke versions") }
             IconButton(onClick = onSelectAll) { Icon(Icons.Default.SelectAll, "Select all") }
             IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete", tint = MaterialTheme.colorScheme.error) }
         },

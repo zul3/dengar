@@ -18,7 +18,7 @@ data class Song(
     val sourceUrl: String,
     val sizeBytes: Long,
     val addedAt: Long,
-    /** AI karaoke (minus one) version, if made. */
+    /** Karaoke (minus one) version, if made. */
     val instrumentalFile: String? = null,
     /** Downloaded with "High quality" ticked. The karaoke copy then uses a high bitrate too. */
     val highQuality: Boolean = false,

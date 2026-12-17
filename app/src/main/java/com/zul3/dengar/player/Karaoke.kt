@@ -26,7 +26,7 @@ object Karaoke {
     @Volatile
     var playingInstrumental = false
 
-    /** Live vocal cut is used only for songs that don't have an AI karaoke version yet. */
+    /** Live vocal cut is used only for songs that don't have a karaoke version yet. */
     val liveCut: Boolean get() = enabled && !playingInstrumental
 
     fun set(value: Boolean) {
@@ -36,7 +36,7 @@ object Karaoke {
 }
 
 /**
- * Quick live vocal remover, used until a song has its AI karaoke version. Lead vocals are usually mixed equally into left and right,
+ * Quick live vocal remover, used until a song has its karaoke version. Lead vocals are usually mixed equally into left and right,
  * so subtracting one channel from the other cancels them, while instruments
  * panned to the sides stay. Bass and kick drum also sit in the centre, so the
  * low end of the original is kept with a low-pass filter. Switching fades over

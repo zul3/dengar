@@ -1,95 +1,86 @@
 package com.zul3.dengar.karaoke
 
-import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.zul3.dengar.data.Library
+import com.zul3.dengar.data.Settings
 import com.zul3.dengar.download.DownloadService
 import com.zul3.dengar.download.Http
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.Request
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
-import java.nio.ByteOrder
-import java.nio.FloatBuffer
-import java.nio.channels.FileChannel
-import java.security.MessageDigest
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sqrt
+import java.util.concurrent.TimeUnit
 
 /**
- * AI vocal remover for karaoke.
+ * Karaoke maker that works in the cloud, so nothing heavy runs or downloads on the phone.
  *
- * Model: Deezer Spleeter "2stems" (MIT licence, github.com/deezer/spleeter), as the ONNX
- * export made by the sherpa-onnx project (Apache 2.0, github.com/k2-fsa/sherpa-onnx), fp16.
- * The model files (about 35 MB) download once, the first time you make a karaoke version.
- * Each song is processed once. The instrumental is saved as Opus: 64 kbps for small songs,
- * 160 kbps for songs downloaded with High quality.
+ * Dengar sends the song to the user's own free Hugging Face Space (see karaoke-space/ in
+ * the repo), which removes the singer with Demucs (MIT licence) and sends back the
+ * instrumental as Opus: 64 kbps, or 160 kbps for songs saved with High quality.
  */
 object Separator {
-    private const val MODEL_URL =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2"
-    private const val MODEL_SHA256 = "d54561979bd2e08a51e7dbd99ac36bb47564e089eefd403636dbca93e811bba2"
-    private const val VOCALS = "vocals.fp16.onnx"
-    private const val ACCOMP = "accompaniment.fp16.onnx"
-
-    private const val NFFT = 4096
-    private const val HOP = 1024
-    private const val BINS = NFFT / 2 + 1
-    private const val FB = 1024          // frequency bins the model sees (up to ~11 kHz)
-    private const val T = 512            // frames per model run (~11 s)
-    private const val PAD = NFFT
-    private const val OLA_NORM = 1.5f    // sum of squared periodic Hann windows at 75% overlap
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private lateinit var modelDir: File
-    private lateinit var workDir: File
 
     /** songId -> progress 0..1; -1 means waiting in line. */
     private val _jobs = MutableStateFlow<Map<String, Float>>(emptyMap())
     val jobs: StateFlow<Map<String, Float>> = _jobs
 
+    /** songId -> what is happening now, in plain words. */
+    private val _stage = MutableStateFlow<Map<String, String>>(emptyMap())
+    val stage: StateFlow<Map<String, String>> = _stage
+
     private val _pending = MutableStateFlow(0)
     val pending: StateFlow<Int> = _pending
-
-    /** Set while the AI model downloads (0..1). */
-    private val _modelProgress = MutableStateFlow<Float?>(null)
-    val modelProgress: StateFlow<Float?> = _modelProgress
 
     private val _errors = MutableStateFlow<Map<String, String>>(emptyMap())
     val errors: StateFlow<Map<String, String>> = _errors
 
-    fun init(ctx: Context) {
-        modelDir = File(ctx.filesDir, "models/spleeter2").apply { mkdirs() }
-        workDir = File(ctx.cacheDir, "karaoke").apply { mkdirs() }
-    }
+    /** Free hardware can be slow, and a sleeping Space takes a while to wake up. */
+    private val longClient = Http.client.newBuilder()
+        .readTimeout(10, TimeUnit.MINUTES)
+        .writeTimeout(5, TimeUnit.MINUTES)
+        .build()
 
-    fun modelReady() = File(modelDir, VOCALS).exists() && File(modelDir, ACCOMP).exists()
+    fun init(ctx: Context) {
+        // The old on-phone AI model is no longer used. Free its space (about 35 MB).
+        File(ctx.filesDir, "models").deleteRecursively()
+        File(ctx.cacheDir, "karaoke").deleteRecursively()
+    }
 
     fun request(ctx: Context, songIds: Collection<String>) {
         if (songIds.isEmpty()) return
+        if (!Settings.karaokeReady()) {
+            _errors.update { m -> m + songIds.associateWith { NOT_SET_UP } }
+            Toast.makeText(ctx, NOT_SET_UP, Toast.LENGTH_LONG).show()
+            return
+        }
         ContextCompat.startForegroundService(
             ctx,
             Intent(ctx, DownloadService::class.java)
                 .putExtra(DownloadService.EXTRA_KARAOKE_IDS, songIds.toTypedArray()),
         )
     }
+
+    const val NOT_SET_UP = "Set up the karaoke server first: tap ⋮ at the top, then Karaoke server."
 
     /** Call only from inside the running work service (or code it started). */
     internal fun enqueue(songIds: Collection<String>) {
@@ -101,246 +92,169 @@ object Separator {
         fresh.forEach { id ->
             scope.launch {
                 try {
-                    mutex.withLock { runCatching { process(id) }.onFailure { e ->
-                        _errors.update { it + (id to (e.message ?: e.javaClass.simpleName)) }
-                    } }
+                    mutex.withLock {
+                        runCatching { process(id) }.onFailure { e ->
+                            _errors.update { it + (id to (e.message ?: e.javaClass.simpleName)) }
+                        }
+                    }
                 } finally {
                     _jobs.update { it - id }
+                    _stage.update { it - id }
                     _pending.update { it - 1 }
-                    if (_pending.value == 0) closeSessions()
                 }
             }
         }
     }
 
-    // ---------- model ----------
-
-    private var env: OrtEnvironment? = null
-    private var vocals: OrtSession? = null
-    private var accomp: OrtSession? = null
-
-    private fun sessions(): Pair<OrtSession, OrtSession> {
-        if (!modelReady()) downloadModel()
-        val e = env ?: OrtEnvironment.getEnvironment().also { env = it }
-        if (vocals == null || accomp == null) {
-            val opts = OrtSession.SessionOptions().apply {
-                setIntraOpNumThreads(Runtime.getRuntime().availableProcessors().coerceIn(1, 4))
-                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-            }
-            vocals = e.createSession(File(modelDir, VOCALS).path, opts)
-            accomp = e.createSession(File(modelDir, ACCOMP).path, opts)
-        }
-        return vocals!! to accomp!!
+    private fun step(id: String, progress: Float, text: String) {
+        _jobs.update { it + (id to progress) }
+        _stage.update { it + (id to text) }
     }
 
-    private fun closeSessions() {
-        runCatching { vocals?.close() }
-        runCatching { accomp?.close() }
-        vocals = null
-        accomp = null
+    private suspend fun process(id: String) {
+        val song = Library.song(id) ?: return
+        val src = Library.fileOf(song)
+        if (!src.exists()) throw IOException("Song file missing")
+        val space = Settings.hfSpace.value.trim()
+        val token = Settings.hfToken.value.trim()
+        if (space.isEmpty()) throw IOException(NOT_SET_UP)
+
+        step(id, 0.05f, "Finding your karaoke server…")
+        val host = hostOf(space, token)
+        val api = apiBase(host, token)
+
+        step(id, 0.1f, "Sending the song (the server may take a few minutes to wake up)…")
+        val remotePath = upload(api, src, token)
+
+        step(id, 0.35f, "Removing the singer online. This can take a few minutes…")
+        val fileData = JSONObject().put("path", remotePath).put("meta", JSONObject().put("_type", "gradio.FileData"))
+        val body = JSONObject().put("data", JSONArray().put(fileData).put(if (song.highQuality) "160" else "64"))
+        val eventId = post(api, "call/karaoke", body, token).let { JSONObject(it).getString("event_id") }
+        val result = waitForResult("$api/call/karaoke/$eventId", token)
+
+        step(id, 0.9f, "Saving the karaoke version…")
+        val url = result.optString("url").ifBlank { "$api/file=${result.getString("path")}" }
+        val outName = "$id.karaoke.ogg"
+        val part = File(Library.musicDir, "$outName.part")
+        download(url, token, part)
+        val final = File(Library.musicDir, outName)
+        final.delete()
+        if (!part.renameTo(final)) throw IOException("Could not save karaoke file")
+        Library.setInstrumental(id, outName)
     }
 
-    private fun downloadModel() {
-        _modelProgress.value = 0f
-        try {
-            val tar = File(workDir, "model.tar.bz2")
-            val req = Request.Builder().url(MODEL_URL).header("User-Agent", Http.USER_AGENT).build()
-            val digest = MessageDigest.getInstance("SHA-256")
+    // ---------- talking to the Space ----------
+
+    private fun Request.Builder.auth(token: String) = apply {
+        header("User-Agent", "Dengar")
+        if (token.isNotEmpty()) header("Authorization", "Bearer $token")
+    }
+
+    /** "name/space" -> "https://name-space.hf.space" */
+    private fun hostOf(space: String, token: String): String {
+        val id = space.removePrefix("https://huggingface.co/spaces/").trim('/')
+        if (id.startsWith("https://")) return id.trimEnd('/')
+        runCatching {
+            val req = Request.Builder().url("https://huggingface.co/api/spaces/$id/host").auth(token).build()
             Http.client.newCall(req).execute().use { r ->
-                if (!r.isSuccessful) throw IOException("Model download failed (HTTP ${r.code})")
-                val body = r.body ?: throw IOException("Empty model download")
-                val total = body.contentLength()
-                var done = 0L
-                body.byteStream().use { input ->
-                    tar.outputStream().use { out ->
-                        val buf = ByteArray(1 shl 16)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            digest.update(buf, 0, n)
-                            done += n
-                            if (total > 0) _modelProgress.value = done.toFloat() / total
+                if (r.isSuccessful) JSONObject(r.body!!.string()).optString("host").takeIf { it.startsWith("https://") }
+                    ?.let { return it.trimEnd('/') }
+            }
+        }
+        val sub = id.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        return "https://$sub.hf.space"
+    }
+
+    /** Gradio 5 and newer serve the API under /gradio_api; older versions at the root. */
+    private suspend fun apiBase(host: String, token: String): String {
+        val deadline = System.currentTimeMillis() + 10 * 60_000L
+        var lastCode = 0
+        while (System.currentTimeMillis() < deadline) {
+            for (base in listOf("$host/gradio_api", host)) {
+                val req = Request.Builder().url("$base/info").auth(token).build()
+                val code = runCatching { Http.client.newCall(req).execute().use { it.code } }.getOrDefault(0)
+                if (code == 200) return base
+                if (code == 401 || code == 403) throw IOException("The karaoke server refused the key. Check the token in Karaoke server.")
+                lastCode = code
+            }
+            delay(15_000) // Space is asleep or still building
+        }
+        throw IOException(
+            if (lastCode == 404) "Karaoke server not found. Check the Space name in Karaoke server."
+            else "The karaoke server didn't wake up in 10 minutes. Open the Space page to see if it has an error."
+        )
+    }
+
+    private fun upload(api: String, file: File, token: String): String {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("files", file.name, file.asRequestBody("application/octet-stream".toMediaType()))
+            .build()
+        val req = Request.Builder().url("$api/upload").post(body).auth(token).build()
+        longClient.newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) throw IOException("Upload to the karaoke server failed (HTTP ${r.code})")
+            return JSONArray(text).getString(0)
+        }
+    }
+
+    private fun post(api: String, path: String, json: JSONObject, token: String): String {
+        val req = Request.Builder().url("$api/$path")
+            .post(json.toString().toRequestBody("application/json".toMediaType()))
+            .auth(token).build()
+        longClient.newCall(req).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (!r.isSuccessful) throw IOException("The karaoke server said no (HTTP ${r.code})")
+            return text
+        }
+    }
+
+    /** Reads the server's event stream until the karaoke file is ready. */
+    private fun waitForResult(url: String, token: String): JSONObject {
+        val req = Request.Builder().url(url).header("Accept", "text/event-stream").auth(token).build()
+        longClient.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("The karaoke server stopped answering (HTTP ${r.code})")
+            val source = r.body!!.source()
+            var event = ""
+            while (true) {
+                val line = source.readUtf8Line() ?: break
+                when {
+                    line.startsWith("event:") -> event = line.substringAfter(":").trim()
+                    line.startsWith("data:") -> {
+                        val data = line.substringAfter(":").trim()
+                        when (event) {
+                            "complete" -> {
+                                val arr = JSONArray(data)
+                                return arr.optJSONObject(0) ?: throw IOException("The karaoke server sent back nothing")
+                            }
+                            "error" -> throw IOException(friendlyError(data))
                         }
                     }
                 }
             }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (hash != MODEL_SHA256) {
-                tar.delete()
-                throw IOException("Model file check failed, please try again")
-            }
-            TarArchiveInputStream(BZip2CompressorInputStream(tar.inputStream().buffered())).use { t ->
-                while (true) {
-                    val entry = t.nextEntry ?: break
-                    val name = File(entry.name).name
-                    if (!entry.isDirectory && (name == VOCALS || name == ACCOMP)) {
-                        val part = File(modelDir, "$name.part")
-                        part.outputStream().use { t.copyTo(it) }
-                        part.renameTo(File(modelDir, name))
-                    }
-                }
-            }
-            tar.delete()
-            if (!modelReady()) throw IOException("Model files missing after download")
-        } finally {
-            _modelProgress.value = null
+        }
+        throw IOException("The karaoke server closed the connection early. Try again.")
+    }
+
+    private fun friendlyError(data: String): String {
+        val msg = runCatching { JSONObject(data).optString("error") }.getOrNull()
+            ?: data.trim('"').takeIf { it.isNotBlank() && it != "null" }
+            ?: "unknown error"
+        return when {
+            msg.contains("quota", ignoreCase = true) ->
+                "Today's free GPU time on Hugging Face is used up. Try again tomorrow."
+            else -> "The karaoke server hit an error: $msg"
         }
     }
 
-    // ---------- processing ----------
-
-    private fun setProgress(id: String, p: Float) = _jobs.update { it + (id to p.coerceIn(0f, 1f)) }
-
-    private fun process(id: String) {
-        val song = Library.song(id) ?: return
-        val src = Library.fileOf(song)
-        if (!src.exists()) throw IOException("Song file missing")
-        setProgress(id, 0f)
-        val (voc, acc) = sessions()
-
-        val pcm = File(workDir, "$id.pcm")
-        val info = decodeToPcm(src, pcm) { setProgress(id, it * 0.1f) }
-        val opus = PcmEncoder.canUseOpus(info.sampleRate)
-        val outName = "$id.karaoke.${if (opus) "ogg" else "m4a"}"
-        val outFile = File(Library.musicDir, "$outName.part")
-        val encoder = PcmEncoder(outFile, info.sampleRate, opus, song.highQuality)
-        var ok = false
-        try {
-            RandomAccessFile(pcm, "r").use { raf ->
-                val map = raf.channel.map(FileChannel.MapMode.READ_ONLY, 0, raf.length())
-                val input = map.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                separate(input, info.frames, voc, acc, encoder) { setProgress(id, 0.1f + it * 0.9f) }
-            }
-            encoder.finish()
-            ok = true
-        } finally {
-            if (!ok) encoder.release()
-            pcm.delete()
+    private fun download(url: String, token: String, dest: File) {
+        val req = Request.Builder().url(url).auth(token).build()
+        longClient.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("Couldn't get the karaoke file (HTTP ${r.code})")
+            r.body!!.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
         }
-        val final = File(Library.musicDir, outName)
-        final.delete()
-        if (!outFile.renameTo(final)) throw IOException("Could not save karaoke file")
-        Library.setInstrumental(id, outName)
-    }
-
-    private val window = FloatArray(NFFT) { (0.5 - 0.5 * cos(2 * PI * it / NFFT)).toFloat() }
-
-    private fun separate(
-        input: java.nio.ShortBuffer,
-        frames: Long,
-        voc: OrtSession,
-        acc: OrtSession,
-        encoder: PcmEncoder,
-        onProgress: (Float) -> Unit,
-    ) {
-        val n = frames
-        val totalFrames = ((n + PAD + HOP - 1) / HOP).toInt()
-        val segments = (totalFrames + T - 1) / T
-        val fft = Fft(NFFT)
-        val e = env!!
-
-        val specRe = Array(2) { FloatArray(T * BINS) }
-        val specIm = Array(2) { FloatArray(T * BINS) }
-        val mag = FloatArray(2 * T * FB)
-        val re = FloatArray(NFFT)
-        val im = FloatArray(NFFT)
-        val accBuf = Array(2) { FloatArray(T * HOP + NFFT) }
-        val outShorts = ShortArray(T * HOP * 2)
-        val shape = longArrayOf(2, 1, T.toLong(), FB.toLong())
-
-        fun sample(ch: Int, p: Long): Float {
-            val i = p - PAD
-            return if (i in 0 until n) input.get((i * 2 + ch).toInt()) / 32768f else 0f
+        if (dest.length() < 1024) {
+            dest.delete()
+            throw IOException("The karaoke file came back empty")
         }
-
-        for (s in 0 until segments) {
-            val f0 = s * T
-            val f1 = minOf(totalFrames, f0 + T)
-            java.util.Arrays.fill(mag, 0f)
-
-            // Forward STFT for this segment.
-            for (ch in 0..1) {
-                for (f in f0 until f1) {
-                    val start = f.toLong() * HOP
-                    for (k in 0 until NFFT) {
-                        re[k] = sample(ch, start + k) * window[k]
-                        im[k] = 0f
-                    }
-                    fft.transform(re, im, inverse = false)
-                    val t = f - f0
-                    System.arraycopy(re, 0, specRe[ch], t * BINS, BINS)
-                    System.arraycopy(im, 0, specIm[ch], t * BINS, BINS)
-                    val mBase = (ch * T + t) * FB
-                    for (k in 0 until FB) mag[mBase + k] = sqrt(re[k] * re[k] + im[k] * im[k])
-                }
-            }
-
-            // Run both Spleeter networks on the magnitude spectrogram.
-            val (vOut, aOut) = OnnxTensor.createTensor(e, FloatBuffer.wrap(mag), shape).use { x ->
-                val v = voc.run(mapOf("x" to x)).use { r -> (r.get(0) as OnnxTensor).floatBuffer.toArray() }
-                val a = acc.run(mapOf("x" to x)).use { r -> (r.get(0) as OnnxTensor).floatBuffer.toArray() }
-                v to a
-            }
-
-            // Soft mask (Wiener-style) for the accompaniment, then inverse STFT with overlap-add.
-            for (ch in 0..1) {
-                val ob = accBuf[ch]
-                for (f in f0 until f1) {
-                    val t = f - f0
-                    val mBase = (ch * T + t) * FB
-                    val sBase = t * BINS
-                    var maskSum = 0f
-                    for (k in 0 until FB) {
-                        val v = vOut[mBase + k]
-                        val a = aOut[mBase + k]
-                        val m = (a * a + 5e-11f) / (v * v + a * a + 1e-10f)
-                        maskSum += m
-                        re[k] = specRe[ch][sBase + k] * m
-                        im[k] = specIm[ch][sBase + k] * m
-                    }
-                    val highMask = maskSum / FB
-                    for (k in FB until BINS) {
-                        re[k] = specRe[ch][sBase + k] * highMask
-                        im[k] = specIm[ch][sBase + k] * highMask
-                    }
-                    for (k in 1 until NFFT / 2) {
-                        re[NFFT - k] = re[k]
-                        im[NFFT - k] = -im[k]
-                    }
-                    im[0] = 0f; im[NFFT / 2] = 0f
-                    fft.transform(re, im, inverse = true)
-                    val o = t * HOP
-                    for (k in 0 until NFFT) ob[o + k] += re[k] / NFFT * window[k]
-                }
-            }
-
-            // Samples before the next segment's first frame are final: send them to the encoder.
-            val base = f0.toLong() * HOP
-            val from = maxOf(base, PAD.toLong())
-            val to = minOf(base + T * HOP, n + PAD)
-            var count = 0
-            var p = from
-            while (p < to) {
-                val idx = (p - base).toInt()
-                for (ch in 0..1) {
-                    val v = (accBuf[ch][idx] / OLA_NORM * 32767f).coerceIn(-32768f, 32767f)
-                    outShorts[count++] = v.toInt().toShort()
-                }
-                p++
-            }
-            if (count > 0) encoder.write(outShorts, count)
-            for (ch in 0..1) {
-                val ob = accBuf[ch]
-                System.arraycopy(ob, T * HOP, ob, 0, NFFT)
-                java.util.Arrays.fill(ob, NFFT, ob.size, 0f)
-            }
-            onProgress((s + 1).toFloat() / segments)
-        }
-    }
-
-    private fun FloatBuffer.toArray(): FloatArray {
-        rewind()
-        return FloatArray(remaining()).also { get(it) }
     }
 }

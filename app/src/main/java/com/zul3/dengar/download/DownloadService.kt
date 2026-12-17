@@ -41,21 +41,18 @@ class DownloadService : Service() {
         if (watcher == null) {
             watcher = scope.launch {
                 combine(
-                    Downloads.pending, Downloads.items, Separator.pending, Separator.jobs, Separator.modelProgress,
-                ) { p, items, kp, jobs, model -> Snapshot(p, items, kp, jobs, model) }.collect { snap ->
+                    Downloads.pending, Downloads.items, Separator.pending, Separator.jobs,
+                ) { p, items, kp, jobs -> Snapshot(p, items, kp, jobs) }.collect { snap ->
                     val items = snap.items
                     if (snap.downloads + snap.karaoke == 0) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     } else if (snap.downloads == 0) {
-                        val text = when {
-                            snap.model != null -> "Getting the AI model (one time): ${(snap.model * 100).toInt()}%"
-                            else -> snap.jobs.entries.firstOrNull { it.value >= 0 }?.let { (id, p) ->
-                                "${com.zul3.dengar.data.Library.song(id)?.title ?: "Song"}: ${(p * 100).toInt()}%"
-                            } ?: "Waiting…"
-                        }
+                        val text = snap.jobs.entries.firstOrNull { it.value >= 0 }?.let { (id, _) ->
+                            "${com.zul3.dengar.data.Library.song(id)?.title ?: "Song"}: removing the singer online…"
+                        } ?: "Waiting…"
                         getSystemService(NotificationManager::class.java)
-                            .notify(NOTIF_ID, notification(text, 0, 0, "Making karaoke version (${snap.karaoke} left)"))
+                            .notify(NOTIF_ID, notification(text, 0, 0, "Making karaoke online (${snap.karaoke} left)"))
                     } else {
                         val total = items.size
                         val finished = items.count { it.status != DlStatus.Queued && it.status != DlStatus.Working }
@@ -74,7 +71,6 @@ class DownloadService : Service() {
         val items: List<DlItem>,
         val karaoke: Int,
         val jobs: Map<String, Float>,
-        val model: Float?,
     )
 
     private fun notification(text: String, done: Int, total: Int, title: String? = null): Notification {

@@ -171,11 +171,11 @@ fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit) {
 private fun KaraokeStatus(song: Song, karaoke: Boolean, player: PlayerConnection) {
     val ctx = LocalContext.current
     val jobs by Separator.jobs.collectAsStateWithLifecycle()
-    val model by Separator.modelProgress.collectAsStateWithLifecycle()
+    val stages by Separator.stage.collectAsStateWithLifecycle()
     val errors by Separator.errors.collectAsStateWithLifecycle()
     val job = jobs[song.id]
 
-    // When the AI version finishes while karaoke is on, switch to it.
+    // When the karaoke version arrives while karaoke is on, switch to it.
     LaunchedEffect(song.instrumentalFile) {
         if (song.instrumentalFile != null && Karaoke.enabled) player.setKaraoke(true)
     }
@@ -185,33 +185,24 @@ private fun KaraokeStatus(song: Song, karaoke: Boolean, player: PlayerConnection
     Column(Modifier.fillMaxWidth()) {
         when {
             song.instrumentalFile != null -> Text(
-                if (karaoke) "Playing the AI minus-one version" else "AI karaoke version ready. Turn on Karaoke to use it.",
+                if (karaoke) "Playing the minus-one version" else "Karaoke version ready. Turn on Karaoke to use it.",
                 style = small, color = muted,
             )
             job != null -> {
-                val m = model
-                Text(
-                    when {
-                        m != null -> "Getting the AI model (one time, 35 MB): ${(m * 100).toInt()}%"
-                        job < 0f -> "Waiting to make the AI karaoke version…"
-                        else -> "Making AI karaoke version: ${(job * 100).toInt()}%"
-                    },
-                    style = small, color = muted,
-                )
-                val p = m ?: job
-                if (p >= 0f) LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
-                else LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                Text(if (job < 0f) "Waiting to make the karaoke version…" else stages[song.id] ?: "Making karaoke version…",
+                    style = small, color = muted)
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
             }
             else -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (karaoke) "Quick vocal cut for now. Some voice may remain." else "Remove the singer with AI (about 1 to 2 min).",
+                    if (karaoke) "Quick vocal cut for now. Some voice may remain." else "Remove the singer online with Demucs.",
                     style = small, color = muted, modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = { Separator.request(ctx, listOf(song.id)) }) { Text("Make AI karaoke") }
+                TextButton(onClick = { Separator.request(ctx, listOf(song.id)) }) { Text("Make karaoke") }
             }
         }
         errors[song.id]?.let {
-            Text("Couldn't make the karaoke version: $it", style = small, color = MaterialTheme.colorScheme.error)
+            Text("Couldn't make the karaoke version. $it", style = small, color = MaterialTheme.colorScheme.error)
         }
     }
 }
