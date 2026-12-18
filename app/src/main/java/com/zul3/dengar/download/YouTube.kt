@@ -111,6 +111,34 @@ object YouTube {
         return "https://www.youtube.com/watch?v=$id"
     }
 
+    data class SearchHit(
+        val id: String,
+        val url: String,
+        val title: String,
+        val artist: String,
+        val durationSec: Long,
+        val thumb: String?,
+    )
+
+    /** Searches YouTube Music songs, or YouTube videos when [videos] is true. */
+    fun search(query: String, videos: Boolean): List<SearchHit> {
+        val service = ServiceList.YouTube
+        val filter = if (videos) YoutubeSearchQueryHandlerFactory.VIDEOS else YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
+        val handler = service.searchQHFactory.fromQuery(query, listOf(filter), "")
+        return SearchInfo.getInfo(service, handler).relatedItems.filterIsInstance<StreamInfoItem>().mapNotNull { item ->
+            val id = Regex("[?&]v=([A-Za-z0-9_-]{11})").find(item.url)?.groupValues?.get(1) ?: return@mapNotNull null
+            SearchHit(
+                id = id,
+                url = "https://www.youtube.com/watch?v=$id",
+                title = item.name ?: "",
+                artist = (item.uploaderName ?: "").removeSuffix(" - Topic"),
+                durationSec = item.duration,
+                thumb = item.thumbnails.filter { it.height in 100..400 }.minByOrNull { it.height }?.url
+                    ?: item.thumbnails.lastOrNull()?.url,
+            )
+        }
+    }
+
     fun extensionFor(s: AudioStream): String = when (s.format) {
         MediaFormat.M4A -> "m4a"
         MediaFormat.MP3 -> "mp3"

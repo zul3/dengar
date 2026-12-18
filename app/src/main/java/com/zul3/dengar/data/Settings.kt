@@ -33,6 +33,7 @@ object Settings {
         prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
         _hfSpace.value = prefs.getString("hfSpace", "") ?: ""
         _hfToken.value = prefs.getString("hfToken", "") ?: ""
+        _saveFolder.value = prefs.getString("saveFolder", "") ?: ""
         // Karaoke is never made automatically any more.
         prefs.edit().remove("autoKaraoke").apply()
         _offsets.value = prefs.all.filterKeys { it.startsWith("lyricsOffset.") }
@@ -47,6 +48,31 @@ object Settings {
     fun savePlayMode(repeatMode: Int, shuffle: Boolean) {
         prefs.edit().putInt("repeatMode", repeatMode).putBoolean("shuffle", shuffle).apply()
     }
+
+    private val _saveFolder = MutableStateFlow("")
+
+    /** Folder the user picked for saved playlists (a document tree link). Blank when not set. */
+    val saveFolder: StateFlow<String> = _saveFolder
+
+    fun setSaveFolder(uri: String) {
+        _saveFolder.value = uri
+        prefs.edit().putString("saveFolder", uri).apply()
+    }
+
+    /** Saved playlists the user deleted in the app, to drop from the save folder on the next sync. */
+    val droppedSaved: Set<String> get() = prefs.getStringSet("droppedSaved", emptySet()) ?: emptySet()
+
+    fun forgetSavedPlaylists(ids: List<String>) {
+        if (ids.isEmpty()) return
+        prefs.edit().putStringSet("droppedSaved", droppedSaved + ids).apply()
+    }
+
+    fun clearDropped(ids: Set<String>) {
+        prefs.edit().putStringSet("droppedSaved", droppedSaved - ids).apply()
+    }
+
+    /** The High quality box, shared by the link box and search. Not kept between app starts. */
+    val highQuality = MutableStateFlow(false)
 
     fun setLyricsOffset(songId: String, ms: Long) {
         _offsets.value = if (ms == 0L) _offsets.value - songId else _offsets.value + (songId to ms)

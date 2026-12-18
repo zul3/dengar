@@ -35,6 +35,15 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "18 Dec 2026", "Search, download icon, keep playlists",
+            listOf(
+                "New search button at the top. It finds your own songs as you type, and songs or videos on YouTube to download.",
+                "The download list is now a small icon next to the link box. It spins while songs download. Tap it to see the list.",
+                "Open a playlist, tap ⋮ > Keep after uninstall. Its songs are copied to a folder you pick, like Music/Dengar.",
+                "After a reinstall, tap ⋮ > Restore saved playlists and pick that folder to get them back.",
+            ),
+        ),
+        AppUpdate(
             "18 Dec 2026", "Standalone playlist, YouTube Music playlists",
             listOf(
                 "Songs you add from a single link now go into a Standalone playlist.",

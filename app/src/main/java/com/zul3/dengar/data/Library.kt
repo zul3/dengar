@@ -29,6 +29,8 @@ data class Playlist(
     val name: String,
     val songIds: List<String>,
     val sourceUrl: String?,
+    /** Kept in the user's chosen folder too, so it survives an uninstall. */
+    val saved: Boolean = false,
 )
 
 data class LibraryState(
@@ -96,6 +98,30 @@ object Library {
         commit(s.copy(playlists = s.playlists + Playlist(STANDALONE_ID, STANDALONE_NAME, loose, null)))
     }
 
+    /** Marks a playlist to be kept in the save folder, or not. */
+    @Synchronized
+    fun setSaved(id: String, saved: Boolean) {
+        val s = _state.value
+        commit(s.copy(playlists = s.playlists.map { if (it.id == id) it.copy(saved = saved) else it }))
+    }
+
+    /** Adds songs and playlists read back from the save folder. Songs already here are kept. */
+    @Synchronized
+    fun restore(songs: List<Song>, playlists: List<Playlist>) {
+        val s = _state.value
+        val have = s.songs.map { it.id }.toSet()
+        val allSongs = s.songs + songs.filterNot { it.id in have }
+        val known = allSongs.map { it.id }.toSet()
+        var lists = s.playlists
+        for (p in playlists) {
+            val ids = p.songIds.filter { it in known }
+            val old = lists.firstOrNull { it.id == p.id }
+            lists = if (old == null) lists + p.copy(songIds = ids, saved = true)
+            else lists.map { if (it.id == p.id) it.copy(songIds = (it.songIds + ids).distinct(), saved = true) else it }
+        }
+        commit(LibraryState(allSongs, lists))
+    }
+
     @Synchronized
     fun upsertPlaylist(id: String, name: String, sourceUrl: String?) {
         val s = _state.value
@@ -158,6 +184,7 @@ object Library {
     fun deletePlaylists(ids: Set<String>, deleteSongs: Boolean) {
         val s = _state.value
         val remaining = s.playlists.filterNot { it.id in ids }
+        Settings.forgetSavedPlaylists(s.playlists.filter { it.id in ids && it.saved }.map { it.id })
         commit(s.copy(playlists = remaining))
         if (deleteSongs) {
             val stillUsed = remaining.flatMap { it.songIds }.toSet()
@@ -197,6 +224,7 @@ object Library {
                     name = p.getString("name"),
                     songIds = p.optJSONArray("songIds")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                     sourceUrl = p.optString("sourceUrl").ifBlank { null },
+                    saved = p.optBoolean("saved"),
                 )
             }
             _state.value = LibraryState(songs, playlists)
@@ -219,7 +247,8 @@ object Library {
         o.put("playlists", JSONArray().apply {
             s.playlists.forEach {
                 put(JSONObject().put("id", it.id).put("name", it.name)
-                    .put("songIds", JSONArray(it.songIds)).put("sourceUrl", it.sourceUrl ?: ""))
+                    .put("songIds", JSONArray(it.songIds)).put("sourceUrl", it.sourceUrl ?: "")
+                    .put("saved", it.saved))
             }
         })
         val tmp = File(dbFile.path + ".tmp")

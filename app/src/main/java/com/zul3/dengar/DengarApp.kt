@@ -3,6 +3,7 @@ package com.zul3.dengar
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import com.zul3.dengar.data.Backup
 import com.zul3.dengar.data.Library
 import com.zul3.dengar.data.Settings
 import com.zul3.dengar.karaoke.Separator
@@ -13,8 +14,9 @@ class DengarApp : Application() {
     override fun onCreate() {
         super.onCreate()
         NewPipe.init(NpDownloader())
-        Library.init(this)
         Settings.init(this)
+        Library.init(this)
+        Backup.init(this)
         Separator.init(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(

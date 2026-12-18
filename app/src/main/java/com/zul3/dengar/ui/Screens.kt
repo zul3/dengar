@@ -2,7 +2,16 @@
 
 package com.zul3.dengar.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.window.Dialog
+import com.zul3.dengar.data.Backup
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,6 +118,7 @@ private sealed interface Screen {
     data class PlaylistView(val id: String) : Screen
     data object NowPlaying : Screen
     data object Updates : Screen
+    data object Search : Screen
 }
 
 @Composable
@@ -126,8 +136,10 @@ fun DengarRoot(player: PlayerConnection, sharedLink: MutableState<String?>) {
         Screen.Home -> HomeScreen(lib, player, current, sharedLink,
             onOpenPlaylist = { open(Screen.PlaylistView(it)) },
             onOpenPlayer = { open(Screen.NowPlaying) },
-            onOpenLog = { open(Screen.Updates) })
+            onOpenLog = { open(Screen.Updates) },
+            onOpenSearch = { open(Screen.Search) })
         Screen.Updates -> UpdateLogScreen(onBack = ::back)
+        Screen.Search -> SearchScreen(lib, player, current, onBack = ::back)
         is Screen.PlaylistView -> {
             val pl = lib.playlists.firstOrNull { it.id == screen.id }
             if (pl == null) {
@@ -154,6 +166,7 @@ private fun HomeScreen(
     onOpenPlaylist: (String) -> Unit,
     onOpenPlayer: () -> Unit,
     onOpenLog: () -> Unit,
+    onOpenSearch: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var tab by remember { mutableStateOf(0) }
@@ -177,14 +190,13 @@ private fun HomeScreen(
                     onDelete = { confirm = true },
                 )
             } else {
-                BrandBar(lib, onOpenLog)
+                BrandBar(lib, onOpenLog, onOpenSearch)
             }
         },
         bottomBar = { if (current != null) MiniPlayer(current, player, onOpenPlayer) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             LinkInput(sharedLink)
-            DownloadPanel()
             TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
                 Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Songs (${lib.songs.size})") })
                 Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Playlists (${lib.playlists.size})") })
@@ -266,7 +278,7 @@ private fun HomeScreen(
 private fun Set<String>.toggle(id: String) = if (id in this) this - id else this + id
 
 @Composable
-private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit) {
+private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit, onOpenSearch: () -> Unit) {
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -284,11 +296,17 @@ private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit) {
         actions = {
             var menu by remember { mutableStateOf(false) }
             var server by remember { mutableStateOf(false) }
+            var restore by remember { mutableStateOf(false) }
+            IconButton(onClick = onOpenSearch) { Icon(Icons.Default.Search, "Search music") }
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Settings") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text("Karaoke server") },
                     onClick = { menu = false; server = true },
+                )
+                DropdownMenuItem(
+                    text = { Text("Restore saved playlists") },
+                    onClick = { menu = false; restore = true },
                 )
                 DropdownMenuItem(
                     text = { Text("Update log") },
@@ -300,6 +318,7 @@ private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit) {
                 )
             }
             if (server) KaraokeServerDialog(onDismiss = { server = false })
+            if (restore) RestoreDialog(onDismiss = { restore = false })
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
     )
@@ -385,7 +404,8 @@ private fun LinkInput(sharedLink: MutableState<String?>) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var text by remember { mutableStateOf("") }
-    var highQuality by remember { mutableStateOf(false) }
+    var highQuality by remember { mutableStateOf(Settings.highQuality.value) }
+    LaunchedEffect(highQuality) { Settings.highQuality.value = highQuality }
 
     LaunchedEffect(sharedLink.value) {
         sharedLink.value?.let {
@@ -399,18 +419,21 @@ private fun LinkInput(sharedLink: MutableState<String?>) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(12.dp)) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("YouTube video or playlist link") },
-                trailingIcon = {
-                    IconButton(onClick = { clipboard.getText()?.text?.let { text = it.trim() } }) {
-                        Icon(Icons.Default.ContentPaste, "Paste")
-                    }
-                },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text("YouTube video or playlist link") },
+                    trailingIcon = {
+                        IconButton(onClick = { clipboard.getText()?.text?.let { text = it.trim() } }) {
+                            Icon(Icons.Default.ContentPaste, "Paste")
+                        }
+                    },
+                )
+                DownloadStatusButton()
+            }
             Row(
                 Modifier.fillMaxWidth().clickable { highQuality = !highQuality },
                 verticalAlignment = Alignment.CenterVertically,
@@ -438,13 +461,55 @@ private fun LinkInput(sharedLink: MutableState<String?>) {
     }
 }
 
+/**
+ * A small icon beside the link box: it spins while songs download, and shows a check or a
+ * warning when they're done. Tapping it opens the download list as a pop-up.
+ */
 @Composable
-private fun DownloadPanel() {
+private fun DownloadStatusButton() {
+    val items by Downloads.items.collectAsStateWithLifecycle()
+    val message by Downloads.message.collectAsStateWithLifecycle()
+    val pending by Downloads.pending.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    if (items.isEmpty() && message == null && pending == 0) return
+    val failed = items.count { it.status == DlStatus.Failed }
+    val left = items.count { it.status == DlStatus.Queued || it.status == DlStatus.Working }
+    val busy = left > 0 || pending > 0
+    Box(
+        Modifier.padding(start = 8.dp).size(48.dp).clip(CircleShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable { open = true },
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            busy -> {
+                CircularProgressIndicator(
+                    Modifier.size(40.dp), strokeWidth = 3.dp, color = MaterialTheme.colorScheme.secondary,
+                )
+                Text(
+                    if (left > 0) "$left" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            failed > 0 -> Icon(Icons.Default.ErrorOutline, "Downloads, $failed failed", tint = MaterialTheme.colorScheme.error)
+            else -> Icon(Icons.Default.CheckCircle, "Downloads done", tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        }
+    }
+    if (open) {
+        Dialog(onDismissRequest = { open = false }) {
+            DownloadPanel(onClose = { open = false })
+        }
+    }
+}
+
+@Composable
+private fun DownloadPanel(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val items by Downloads.items.collectAsStateWithLifecycle()
     val message by Downloads.message.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<DlItem?>(null) }
-    if (items.isEmpty() && message == null) return
+    LaunchedEffect(items.isEmpty() && message == null) { if (items.isEmpty() && message == null) onClose() }
     val saved = items.count { it.status == DlStatus.Done || it.status == DlStatus.Skipped }
     val failed = items.count { it.status == DlStatus.Failed }
     val left = items.count { it.status == DlStatus.Queued || it.status == DlStatus.Working }
@@ -452,7 +517,7 @@ private fun DownloadPanel() {
     val shown = remember(items) { items.sortedBy { if (it.status == DlStatus.Failed) 0 else 1 } }
 
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(12.dp)) {
@@ -467,6 +532,7 @@ private fun DownloadPanel() {
                     modifier = Modifier.weight(1f),
                 )
                 if (left == 0) TextButton(onClick = { Downloads.clearFinished() }) { Text("Clear") }
+                IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close") }
             }
             message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             if (failed > 0) {
@@ -481,7 +547,7 @@ private fun DownloadPanel() {
                 }
             }
             if (items.isNotEmpty()) {
-                LazyColumn(Modifier.heightIn(max = 220.dp)) {
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     items(shown, key = { it.key }) { item ->
                         DownloadRow(item, onClick = { if (item.status == DlStatus.Failed) detail = item })
                     }
@@ -657,7 +723,10 @@ private fun PlaylistRow(
         Cover(first, 64.dp)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(pl.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("$count songs", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                if (pl.saved) "$count songs · kept after uninstall" else "$count songs",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null, tint = MaterialTheme.colorScheme.primary)
     }
@@ -677,6 +746,7 @@ private fun PlaylistScreen(
     val songs = pl.songIds.mapNotNull { lib.song(it) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirm by remember { mutableStateOf(false) }
+    var askKeep by remember { mutableStateOf(false) }
     BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
 
     Scaffold(
@@ -687,6 +757,20 @@ private fun PlaylistScreen(
                 TopAppBar(
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                     title = { Text(pl.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    actions = {
+                        var menu by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Playlist options") }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Keep after uninstall") },
+                                leadingIcon = { Checkbox(checked = pl.saved, onCheckedChange = null) },
+                                onClick = {
+                                    menu = false
+                                    if (pl.saved) Library.setSaved(pl.id, false) else askKeep = true
+                                },
+                            )
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
             }
@@ -723,6 +807,8 @@ private fun PlaylistScreen(
         }
     }
 
+    if (askKeep) KeepDialog(pl, onDismiss = { askKeep = false })
+
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
@@ -746,6 +832,82 @@ private fun PlaylistScreen(
 }
 
 // ---------- Dialogs ----------
+
+/** Turns on "Keep after uninstall" for a playlist, asking for a folder the first time. */
+@Composable
+private fun KeepDialog(pl: Playlist, onDismiss: () -> Unit) {
+    val folderName = remember { Backup.folderName() }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            Backup.setFolder(uri)
+            Library.setSaved(pl.id, true)
+        }
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Keep \"${pl.name}\" after uninstall?") },
+        text = {
+            Text(
+                if (folderName != null) {
+                    "Its songs are copied to your \"$folderName\" folder, and new songs in it are copied too. " +
+                        "If you reinstall Dengar, tap ⋮ > Restore saved playlists and pick that folder."
+                } else {
+                    "Pick a folder outside the app, like Music. Make a new folder called Dengar there if you like. " +
+                        "Its songs are copied there, and new songs in it are copied too. " +
+                        "If you reinstall Dengar, tap ⋮ > Restore saved playlists and pick the same folder."
+                }
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (folderName != null) { Library.setSaved(pl.id, true); onDismiss() } else pick.launch(null)
+            }) { Text(if (folderName != null) "Keep it" else "Pick folder") }
+        },
+        dismissButton = {
+            Row {
+                if (folderName != null) TextButton(onClick = { pick.launch(null) }) { Text("Other folder") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+/** Reads saved playlists back from the folder they were kept in. */
+@Composable
+private fun RestoreDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) { onDismiss(); return@rememberLauncherForActivityResult }
+        working = true
+        scope.launch {
+            val msg = runCatching { Backup.restore(uri) }.getOrElse { "Couldn't restore: ${it.message ?: it.javaClass.simpleName}" }
+            Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            working = false
+            onDismiss()
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { if (!working) onDismiss() },
+        title = { Text("Restore saved playlists") },
+        text = {
+            if (working) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    Text("Copying songs back…", Modifier.padding(start = 12.dp))
+                }
+            } else {
+                Text("Pick the folder where you kept playlists, like Music/Dengar. Its playlists and songs come back into Dengar.")
+            }
+        },
+        confirmButton = {
+            if (!working) TextButton(onClick = { pick.launch(null) }) { Text("Pick folder") }
+        },
+        dismissButton = { if (!working) TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
 
 @Composable
 private fun ConfirmDelete(title: String, body: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
