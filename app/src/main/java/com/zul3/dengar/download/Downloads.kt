@@ -122,8 +122,13 @@ object Downloads {
                 _items.update { it + newItems }
                 _message.value = "Playlist \"${pl.name}\": ${newItems.size} songs"
                 newItems.forEach { downloadOne(it) }
+            } else if (YouTube.isMixOnly(url)) {
+                _message.value = "That link is an endless YouTube Mix, not a fixed playlist. " +
+                    "Share a song, or a playlist you saved."
             } else {
-                val item = DlItem(UUID.randomUUID().toString(), url, "Reading link…", null, hq)
+                // Songs not from a playlist go into the Standalone playlist.
+                Library.ensureStandalone()
+                val item = DlItem(UUID.randomUUID().toString(), url, "Reading link…", Library.STANDALONE_ID, hq)
                 _items.update { it + item }
                 downloadOne(item)
             }

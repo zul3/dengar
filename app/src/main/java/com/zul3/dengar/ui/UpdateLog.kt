@@ -35,6 +35,15 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "18 Dec 2026", "Standalone playlist, YouTube Music playlists",
+            listOf(
+                "Songs you add from a single link now go into a Standalone playlist.",
+                "Songs you added before that aren't in any playlist are moved into it too.",
+                "YouTube Music curated playlists (links with list=RDCLAK...) now download.",
+                "An endless YouTube Mix link with no song in it now says so, instead of a confusing error.",
+            ),
+        ),
+        AppUpdate(
             "17 Dec 2026", "Karaoke made online",
             listOf(
                 "The on-phone AI karaoke is gone, and its 35 MB model is deleted from your phone.",

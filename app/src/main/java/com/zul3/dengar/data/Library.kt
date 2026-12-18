@@ -42,6 +42,10 @@ data class LibraryState(
 
 /** All music lives on the phone, in this app's own Music folder. */
 object Library {
+    /** Playlist that holds songs added from a single link, not from a playlist. */
+    const val STANDALONE_ID = "standalone"
+    const val STANDALONE_NAME = "Standalone"
+
     lateinit var musicDir: File; private set
     lateinit var thumbDir: File; private set
     lateinit var lyricsDir: File; private set
@@ -57,6 +61,7 @@ object Library {
         lyricsDir = File(ctx.filesDir, "lyrics").apply { mkdirs() }
         dbFile = File(ctx.filesDir, "library.json")
         load()
+        if (_state.value.songs.isNotEmpty()) ensureStandalone()
     }
 
     fun fileOf(song: Song) = File(musicDir, song.fileName)
@@ -76,6 +81,19 @@ object Library {
     fun setInstrumental(id: String, fileName: String) {
         val s = _state.value
         commit(s.copy(songs = s.songs.map { if (it.id == id) it.copy(instrumentalFile = fileName) else it }))
+    }
+
+    /**
+     * Makes the Standalone playlist if it's missing. The first time, it also takes in the songs
+     * that are in no playlist yet, since those were added from single links.
+     */
+    @Synchronized
+    fun ensureStandalone() {
+        val s = _state.value
+        if (s.playlists.any { it.id == STANDALONE_ID }) return
+        val inPlaylists = s.playlists.flatMap { it.songIds }.toSet()
+        val loose = s.songs.sortedBy { it.addedAt }.map { it.id }.filterNot { it in inPlaylists }
+        commit(s.copy(playlists = s.playlists + Playlist(STANDALONE_ID, STANDALONE_NAME, loose, null)))
     }
 
     @Synchronized

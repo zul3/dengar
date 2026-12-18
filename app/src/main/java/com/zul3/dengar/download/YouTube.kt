@@ -11,6 +11,7 @@ import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubePlaylistExtractor
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import java.io.File
 import java.io.IOException
@@ -25,24 +26,47 @@ object YouTube {
     fun extractUrl(text: String): String? =
         Regex("https?://\\S+").find(text)?.value?.trimEnd('.', ',', ')')
 
-    /** A link counts as a playlist when it has list=..., except endless YouTube "Mix" lists. */
+    /**
+     * YouTube Music curated playlists (ids starting with RDCLAK). They start with "RD" like an
+     * endless Mix, but they are fixed lists that open like any normal playlist.
+     */
+    private fun isCuratedMusicList(id: String) = id.startsWith("RDCLAK")
+
+    /**
+     * A link counts as a playlist when it has list=..., except endless YouTube "Mix" lists
+     * (ids starting with RD). YouTube Music curated lists (RDCLAK...) do count.
+     */
     fun isPlaylist(url: String): Boolean {
         val id = listParam.find(url)?.groupValues?.get(1) ?: return false
-        return !id.startsWith("RD")
+        return !id.startsWith("RD") || isCuratedMusicList(id)
+    }
+
+    /** An endless Mix link with no song in it, so there is nothing fixed to download. */
+    fun isMixOnly(url: String): Boolean {
+        val id = listParam.find(url)?.groupValues?.get(1) ?: return false
+        return id.startsWith("RD") && !isCuratedMusicList(id) && !Regex("[?&]v=").containsMatchIn(url) &&
+            !url.contains("youtu.be/")
     }
 
     fun playlist(url: String): PlaylistResult {
         val listId = listParam.find(url)!!.groupValues[1]
+        // Drops extra parts like playnext, si and drli, and music.youtube.com becomes www.youtube.com.
         val norm = "https://www.youtube.com/playlist?list=$listId"
-        val info = PlaylistInfo.getInfo(norm)
+        val service = ServiceList.YouTube
+        // NewPipe treats every "RD" id as a Mix and asks for a song to start from, which fails
+        // for RDCLAK lists. The normal playlist reader opens them fine, so use it directly.
+        val extractor = YoutubePlaylistExtractor(service, service.playlistLHFactory.fromUrl(norm))
+        extractor.fetchPage()
+        val info = PlaylistInfo.getInfo(extractor)
         val all = ArrayList<StreamInfoItem>(info.relatedItems)
         var page: Page? = info.nextPage
         while (Page.isValid(page) && all.size < 2000) {
-            val more = PlaylistInfo.getMoreItems(ServiceList.YouTube, norm, page)
+            val more = extractor.getPage(page)
             all += more.items
             page = more.nextPage
         }
-        return PlaylistResult("yt-$listId", info.name, all.filter { it.url.isNotBlank() }.distinctBy { it.url })
+        val name = info.name?.takeIf { it.isNotBlank() } ?: "YouTube Music playlist"
+        return PlaylistResult("yt-$listId", name, all.filter { it.url.isNotBlank() }.distinctBy { it.url })
     }
 
     private fun kbps(s: AudioStream) = if (s.averageBitrate > 0) s.averageBitrate else s.bitrate / 1000
