@@ -309,6 +309,12 @@ private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSear
                     text = { Text("Restore saved playlists") },
                     onClick = { menu = false; restore = true },
                 )
+                val skipSilence by Settings.skipSilence.collectAsStateWithLifecycle()
+                DropdownMenuItem(
+                    text = { Text("Skip silence") },
+                    leadingIcon = { Checkbox(checked = skipSilence, onCheckedChange = null) },
+                    onClick = { Settings.setSkipSilence(!skipSilence) },
+                )
                 DropdownMenuItem(
                     text = { Text("Check for update") },
                     onClick = { menu = false; onOpenLog(true) },

@@ -20,11 +20,17 @@ import androidx.media3.session.MediaSessionService
 import com.zul3.dengar.data.Settings
 import com.zul3.dengar.ui.MainActivity
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** Plays music in the background with lock-screen and notification controls. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     /** The song list the current balanced shuffle order was made for. */
     private var shuffledFor: List<String>? = null
 
@@ -51,6 +57,8 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.repeatMode = Settings.repeatMode
         player.shuffleModeEnabled = Settings.shuffle
+        // Skip silence: quiet intros and the silent tail of a song are jumped over.
+        scope.launch { Settings.skipSilence.collect { player.skipSilenceEnabled = it } }
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 Karaoke.playingInstrumental = mediaItem?.mediaId?.startsWith(PlayerConnection.INST) == true
@@ -97,6 +105,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        scope.cancel()
         session?.run {
             player.release()
             release()

@@ -46,12 +46,14 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
-            "22 Dec 2026", "Download queue and fair shuffle",
+            "22 Dec 2026", "Download queue, fair shuffle, skip silence",
             listOf(
                 "Paste a new link while a playlist is downloading and it waits in line. The playlist finishes first, then the next link starts.",
                 "The line is saved. If the app is closed or the phone stops it, opening Dengar carries on where it stopped.",
                 "Songs already on your phone are skipped at once, so a resumed playlist is quick.",
                 "Shuffle is now fair to every playlist. It goes round your playlists one song each, so a big playlist no longer takes over.",
+                "Skip silence: quiet intros and silent endings are jumped over, so songs flow with no gap. Turn it off in ⋮ > Skip silence.",
+                "New high-contrast neon logo.",
             ),
         ),
         AppUpdate(

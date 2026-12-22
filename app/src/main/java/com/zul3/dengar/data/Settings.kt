@@ -34,6 +34,7 @@ object Settings {
         _hfSpace.value = prefs.getString("hfSpace", "") ?: ""
         _hfToken.value = prefs.getString("hfToken", "") ?: ""
         _saveFolder.value = prefs.getString("saveFolder", "") ?: ""
+        _skipSilence.value = prefs.getBoolean("skipSilence", true)
         // Karaoke is never made automatically any more.
         prefs.edit().remove("autoKaraoke").apply()
         _offsets.value = prefs.all.filterKeys { it.startsWith("lyricsOffset.") }
@@ -44,6 +45,16 @@ object Settings {
     /** Loop mode saved between app starts: 0 off, 1 loop song, 2 loop playlist (Media3's values). */
     val repeatMode: Int get() = prefs.getInt("repeatMode", 0)
     val shuffle: Boolean get() = prefs.getBoolean("shuffle", false)
+
+    private val _skipSilence = MutableStateFlow(true)
+
+    /** Jumps over silent parts, like quiet intros and the gap at the end of a song. On by default. */
+    val skipSilence: StateFlow<Boolean> = _skipSilence
+
+    fun setSkipSilence(on: Boolean) {
+        _skipSilence.value = on
+        prefs.edit().putBoolean("skipSilence", on).apply()
+    }
 
     fun savePlayMode(repeatMode: Int, shuffle: Boolean) {
         prefs.edit().putInt("repeatMode", repeatMode).putBoolean("shuffle", shuffle).apply()
