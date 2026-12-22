@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -376,10 +377,11 @@ private fun KaraokeServerDialog(onDismiss: () -> Unit) {
 @Composable
 fun Logo(size: Dp) {
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(Brand.Teal),
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)),
         contentAlignment = Alignment.Center,
     ) {
-        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(size * 1.5f))
+        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(size * 1.5f))
     }
 }
 

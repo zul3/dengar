@@ -46,6 +46,14 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "22 Dec 2026", "New logo",
+            listOf(
+                "Bolder neon logo: glowing equalizer bars in yellow, pink and cyan on a deep purple-black background.",
+                "A cyan to pink ring around the bars, for stronger contrast on any wallpaper.",
+                "The notification and themed icons use the new bars too.",
+            ),
+        ),
+        AppUpdate(
             "22 Dec 2026", "New signing key",
             listOf(
                 "Dengar has a new signing key, kept private. The old one was public.",
