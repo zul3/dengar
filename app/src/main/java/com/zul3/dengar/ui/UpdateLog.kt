@@ -46,6 +46,16 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "22 Dec 2026", "Smaller songs, on their own",
+            listOf(
+                "Songs are now made about half the size, right on your phone. No button: it just happens.",
+                "All songs already on your phone shrink in the background after this update. The top bar shows how far it is.",
+                "Every new song is made small after it downloads. Karaoke copies shrink too.",
+                "A song is only replaced once its small copy plays and is really smaller. The song playing now waits its turn.",
+                "Songs you save with High quality ticked stay full size.",
+            ),
+        ),
+        AppUpdate(
             "22 Dec 2026", "Download queue, fair shuffle, skip silence",
             listOf(
                 "Paste a new link while a playlist is downloading and it waits in line. The playlist finishes first, then the next link starts.",

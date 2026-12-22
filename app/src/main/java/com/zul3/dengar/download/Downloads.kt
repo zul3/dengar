@@ -347,6 +347,8 @@ object Downloads {
             sizeBytes = file.length(),
             addedAt = existing?.addedAt ?: System.currentTimeMillis(),
             highQuality = item.highQuality,
+            // High quality ticked keeps the song at full size; every other song is made small.
+            keepFull = item.highQuality,
         )
         if (existing != null) {
             // Drop the old small file and its small karaoke copy.
@@ -354,6 +356,7 @@ object Downloads {
             Library.instrumentalOf(existing)?.delete()
         }
         Library.addSong(song, item.playlistId)
+        com.zul3.dengar.shrink.Shrink.request()
         val size = "%.1f MB".format(file.length() / 1_048_576.0)
         set(item.key) {
             it.copy(status = DlStatus.Done, progress = 1f, note = if (note != null) "$size, $note" else size)

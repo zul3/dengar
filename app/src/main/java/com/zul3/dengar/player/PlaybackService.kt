@@ -62,6 +62,7 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 Karaoke.playingInstrumental = mediaItem?.mediaId?.startsWith(PlayerConnection.INST) == true
+                com.zul3.dengar.shrink.Shrink.playingId = mediaItem?.mediaId?.removePrefix(PlayerConnection.INST)
             }
 
             override fun onTimelineChanged(timeline: Timeline, reason: Int) {

@@ -22,6 +22,8 @@ class MainActivity : ComponentActivity() {
         handle(intent)
         // Finish links that were still in line when the app was last closed.
         com.zul3.dengar.download.Downloads.resumeIfNeeded(this)
+        // Make songs small on their own, including all songs already on the phone.
+        com.zul3.dengar.shrink.Shrink.startIfNeeded(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

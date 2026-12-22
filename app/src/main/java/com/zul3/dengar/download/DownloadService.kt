@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import com.zul3.dengar.DengarApp
 import com.zul3.dengar.R
 import com.zul3.dengar.karaoke.Separator
+import com.zul3.dengar.shrink.Shrink
 import com.zul3.dengar.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,16 +39,24 @@ class DownloadService : Service() {
         intent?.getStringExtra(EXTRA_URL)?.let { Downloads.enqueue(it, intent.getBooleanExtra(EXTRA_HQ, false)) }
         if (intent?.getBooleanExtra(EXTRA_RETRY, false) == true) Downloads.enqueueRetry()
         if (intent?.getBooleanExtra(EXTRA_RESUME, false) == true) Downloads.resumeQueue()
+        if (intent?.getBooleanExtra(EXTRA_SHRINK, false) == true) Shrink.request()
         intent?.getStringArrayExtra(EXTRA_KARAOKE_IDS)?.let { Separator.enqueue(it.toList()) }
         if (watcher == null) {
             watcher = scope.launch {
                 combine(
-                    Downloads.pending, Downloads.items, Separator.pending, Separator.jobs,
-                ) { p, items, kp, jobs -> Snapshot(p, items, kp, jobs) }.collect { snap ->
+                    combine(Downloads.pending, Downloads.items, Separator.pending, Separator.jobs) { p, items, kp, jobs ->
+                        Snapshot(p, items, kp, jobs)
+                    },
+                    Shrink.pending, Shrink.progress,
+                ) { snap, sp, prog -> Triple(snap, sp, prog) }.collect { (snap, shrinking, prog) ->
                     val items = snap.items
-                    if (snap.downloads + snap.karaoke == 0) {
+                    if (snap.downloads + snap.karaoke + shrinking == 0) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
+                    } else if (snap.downloads + snap.karaoke == 0) {
+                        val text = prog?.let { "${it.done} of ${it.total} songs done" } ?: "Getting ready…"
+                        getSystemService(NotificationManager::class.java)
+                            .notify(NOTIF_ID, notification(text, prog?.done ?: 0, prog?.total ?: 0, "Making songs smaller"))
                     } else if (snap.downloads == 0) {
                         val text = snap.jobs.entries.firstOrNull { it.value >= 0 }?.let { (id, _) ->
                             "${com.zul3.dengar.data.Library.song(id)?.title ?: "Song"}: removing the singer online…"
@@ -99,6 +108,7 @@ class DownloadService : Service() {
         const val EXTRA_HQ = "hq"
         const val EXTRA_RETRY = "retry"
         const val EXTRA_RESUME = "resume"
+        const val EXTRA_SHRINK = "shrink"
         const val EXTRA_KARAOKE_IDS = "karaoke_ids"
         private const val NOTIF_ID = 42
     }

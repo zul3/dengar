@@ -141,6 +141,7 @@ object Separator {
         final.delete()
         if (!part.renameTo(final)) throw IOException("Could not save karaoke file")
         Library.setInstrumental(id, outName)
+        com.zul3.dengar.shrink.Shrink.request()
     }
 
     // ---------- talking to the Space ----------

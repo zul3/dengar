@@ -286,8 +286,10 @@ private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSear
                 Logo(40.dp)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text("Dengar", style = MaterialTheme.typography.titleLarge)
+                    val shrinking by com.zul3.dengar.shrink.Shrink.progress.collectAsStateWithLifecycle()
                     Text(
-                        "${lib.songs.size} songs · ${formatSize(lib.totalBytes)} on this phone",
+                        "${lib.songs.size} songs · ${formatSize(lib.totalBytes)} on this phone" +
+                            (shrinking?.let { " · making smaller ${it.done}/${it.total}" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

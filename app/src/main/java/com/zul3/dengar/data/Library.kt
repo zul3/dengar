@@ -22,6 +22,12 @@ data class Song(
     val instrumentalFile: String? = null,
     /** Downloaded with "High quality" ticked. The karaoke copy then uses a high bitrate too. */
     val highQuality: Boolean = false,
+    /** Already made small on the phone (32 kbps Opus), or found not worth shrinking. */
+    val small: Boolean = false,
+    /** Its karaoke copy is small too. */
+    val instSmall: Boolean = false,
+    /** Saved with High quality ticked after small songs came in, so it is left at full size. */
+    val keepFull: Boolean = false,
 )
 
 data class Playlist(
@@ -82,7 +88,22 @@ object Library {
     @Synchronized
     fun setInstrumental(id: String, fileName: String) {
         val s = _state.value
-        commit(s.copy(songs = s.songs.map { if (it.id == id) it.copy(instrumentalFile = fileName) else it }))
+        commit(s.copy(songs = s.songs.map { if (it.id == id) it.copy(instrumentalFile = fileName, instSmall = false) else it }))
+    }
+
+    /** The song's file was replaced in place by a small copy (or wasn't worth shrinking). */
+    @Synchronized
+    fun markSmall(id: String) {
+        val s = _state.value
+        commit(s.copy(songs = s.songs.map {
+            if (it.id == id) it.copy(small = true, highQuality = false, sizeBytes = fileOf(it).length()) else it
+        }))
+    }
+
+    @Synchronized
+    fun markInstSmall(id: String) {
+        val s = _state.value
+        commit(s.copy(songs = s.songs.map { if (it.id == id) it.copy(instSmall = true) else it }))
     }
 
     /**
@@ -216,6 +237,9 @@ object Library {
                     instrumentalFile = it.optString("instrumentalFile").ifBlank { null }
                         ?.takeIf { f -> File(musicDir, f).exists() },
                     highQuality = it.optBoolean("highQuality"),
+                    small = it.optBoolean("small"),
+                    instSmall = it.optBoolean("instSmall"),
+                    keepFull = it.optBoolean("keepFull"),
                 )
             }.filter { File(musicDir, it.fileName).exists() }
             val playlists = o.optJSONArray("playlists").objects().map { p ->
@@ -241,7 +265,8 @@ object Library {
                     .put("thumbFile", it.thumbFile ?: "").put("sourceUrl", it.sourceUrl)
                     .put("sizeBytes", it.sizeBytes).put("addedAt", it.addedAt)
                     .put("instrumentalFile", it.instrumentalFile ?: "")
-                    .put("highQuality", it.highQuality))
+                    .put("highQuality", it.highQuality)
+                    .put("small", it.small).put("instSmall", it.instSmall).put("keepFull", it.keepFull))
             }
         })
         o.put("playlists", JSONArray().apply {
