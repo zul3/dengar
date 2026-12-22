@@ -1,5 +1,3 @@
-import java.util.Properties
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -26,23 +24,14 @@ android {
 
     signingConfigs {
         create("release") {
-            // The permanent key lives in keystore/ so every build has the same signature
-            // and new APKs install over old ones. Env vars can override it.
+            // The signing key is never in the repo. GitHub Actions writes it from the
+            // DENGAR_KEYSTORE_B64 secret and passes the passwords as env vars.
             val ks = System.getenv("DENGAR_KEYSTORE")
-            val repoKey = rootProject.file("keystore/dengar.jks")
-            val props = Properties().apply {
-                rootProject.file("keystore/signing.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
-            }
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
                 storePassword = System.getenv("DENGAR_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("DENGAR_KEY_ALIAS")
                 keyPassword = System.getenv("DENGAR_KEY_PASSWORD")
-            } else if (repoKey.exists()) {
-                storeFile = repoKey
-                storePassword = props.getProperty("storePassword")
-                keyAlias = props.getProperty("keyAlias")
-                keyPassword = props.getProperty("keyPassword")
             }
         }
     }

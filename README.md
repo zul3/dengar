@@ -47,6 +47,10 @@ For personal use only.
 Every push to `main` builds a signed APK with GitHub Actions and publishes it on the
 [`latest` release](../../releases/tag/latest).
 
+The signing key is not in the repo. Actions reads it from four repository secrets:
+`DENGAR_KEYSTORE_B64` (the .jks file as base64), `DENGAR_KEYSTORE_PASSWORD`,
+`DENGAR_KEY_ALIAS` and `DENGAR_KEY_PASSWORD`. The build stops if they are missing.
+
 Local build: `./gradlew assembleRelease` (needs JDK 17 and the Android SDK).
 
 ## Tech

@@ -10,3 +10,9 @@ captures/
 
 # The app signing key is kept on purpose (private repo), so updates install over old versions.
 !keystore/dengar.jks
+
+# Signing keys never go in the repo. CI reads them from GitHub secrets.
+keystore/
+*.jks
+*.keystore
+signing.properties

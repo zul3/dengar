@@ -46,6 +46,14 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "22 Dec 2026", "New signing key",
+            listOf(
+                "Dengar has a new signing key, kept private. The old one was public.",
+                "This version can't install over the old one. Save playlists with ⋮ > Keep after uninstall, uninstall Dengar, then install this APK.",
+                "After that, Check for update and Update work as before.",
+            ),
+        ),
+        AppUpdate(
             "22 Dec 2026", "Check for update",
             listOf(
                 "New Check for update in the menu, and at the top of this Update log.",

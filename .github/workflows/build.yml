@@ -29,12 +29,12 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.DENGAR_KEYSTORE_B64 }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dengar.jks"
-            echo "DENGAR_KEYSTORE=$RUNNER_TEMP/dengar.jks" >> "$GITHUB_ENV"
-          else
-            echo "No signing key secret, using a debug key."
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Add the DENGAR_KEYSTORE_B64 secret. Without it the APK can't update over the installed app."
+            exit 1
           fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dengar.jks"
+          echo "DENGAR_KEYSTORE=$RUNNER_TEMP/dengar.jks" >> "$GITHUB_ENV"
 
       - name: Build the APK
         env:
