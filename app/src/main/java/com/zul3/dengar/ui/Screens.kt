@@ -117,7 +117,7 @@ private sealed interface Screen {
     data object Home : Screen
     data class PlaylistView(val id: String) : Screen
     data object NowPlaying : Screen
-    data object Updates : Screen
+    data class Updates(val check: Boolean = false) : Screen
     data object Search : Screen
 }
 
@@ -136,9 +136,9 @@ fun DengarRoot(player: PlayerConnection, sharedLink: MutableState<String?>) {
         Screen.Home -> HomeScreen(lib, player, current, sharedLink,
             onOpenPlaylist = { open(Screen.PlaylistView(it)) },
             onOpenPlayer = { open(Screen.NowPlaying) },
-            onOpenLog = { open(Screen.Updates) },
+            onOpenLog = { check -> open(Screen.Updates(check)) },
             onOpenSearch = { open(Screen.Search) })
-        Screen.Updates -> UpdateLogScreen(onBack = ::back)
+        is Screen.Updates -> UpdateLogScreen(checkNow = screen.check, onBack = ::back)
         Screen.Search -> SearchScreen(lib, player, current, onBack = ::back)
         is Screen.PlaylistView -> {
             val pl = lib.playlists.firstOrNull { it.id == screen.id }
@@ -165,7 +165,7 @@ private fun HomeScreen(
     sharedLink: MutableState<String?>,
     onOpenPlaylist: (String) -> Unit,
     onOpenPlayer: () -> Unit,
-    onOpenLog: () -> Unit,
+    onOpenLog: (Boolean) -> Unit,
     onOpenSearch: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -278,7 +278,7 @@ private fun HomeScreen(
 private fun Set<String>.toggle(id: String) = if (id in this) this - id else this + id
 
 @Composable
-private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit, onOpenSearch: () -> Unit) {
+private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSearch: () -> Unit) {
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -309,8 +309,12 @@ private fun BrandBar(lib: LibraryState, onOpenLog: () -> Unit, onOpenSearch: () 
                     onClick = { menu = false; restore = true },
                 )
                 DropdownMenuItem(
+                    text = { Text("Check for update") },
+                    onClick = { menu = false; onOpenLog(true) },
+                )
+                DropdownMenuItem(
                     text = { Text("Update log") },
-                    onClick = { menu = false; onOpenLog() },
+                    onClick = { menu = false; onOpenLog(false) },
                 )
                 DropdownMenuItem(
                     text = { Text("Tip: tap ⋮ on a song to make or delete its karaoke version. Long-press to select several.") },

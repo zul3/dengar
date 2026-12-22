@@ -37,6 +37,10 @@ For personal use only.
   minutes to wake up for the first song.
 - **Select and delete.** Long-press songs or playlists to select several, then delete.
 - **Background play** with lock-screen and notification controls.
+- **Check for update.** Tap ⋮ > *Check for update*. If the
+  [`latest` release](../../releases/tag/latest) has a newer version, tap *Update*:
+  Dengar downloads the APK and opens Android's installer. The first time, allow Dengar
+  to install apps when Android asks.
 
 ## Build
 

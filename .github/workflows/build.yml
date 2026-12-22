@@ -57,6 +57,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The app's Check for update reads "Version 1.0.N" from these notes (N = versionCode).
+          # Keep that wording if you change the notes.
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest dengar.apk \
             --title "Dengar (latest build)" \

@@ -21,8 +21,19 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.zul3.dengar.update.Updater
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -34,6 +45,14 @@ object UpdateLog {
     const val SHOWN = 5
 
     val all = listOf(
+        AppUpdate(
+            "22 Dec 2026", "Check for update",
+            listOf(
+                "New Check for update in the menu, and at the top of this Update log.",
+                "When a newer version is out, tap Update. Dengar downloads it and opens Android's installer.",
+                "The first time, Android asks you to let Dengar install apps. Allow it, then come back.",
+            ),
+        ),
         AppUpdate(
             "18 Dec 2026", "Search, download icon, keep playlists",
             listOf(
@@ -120,7 +139,7 @@ object UpdateLog {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun UpdateLogScreen(onBack: () -> Unit) {
+fun UpdateLogScreen(checkNow: Boolean = false, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val version = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
@@ -150,6 +169,7 @@ fun UpdateLogScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item { UpdateCard(checkNow) }
             items(UpdateLog.latest) { u ->
                 val isNewest = u === UpdateLog.all.first()
                 Card(
@@ -171,6 +191,82 @@ fun UpdateLogScreen(onBack: () -> Unit) {
                         u.changes.forEach { c ->
                             Text("• $c", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Check for update, then Update: downloads the newer APK and opens Android's installer. */
+@Composable
+private fun UpdateCard(checkNow: Boolean) {
+    val ctx = LocalContext.current
+    val state by Updater.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        if (checkNow && state !is Updater.State.Downloading) Updater.check(ctx)
+    }
+    // Coming back from the "install unknown apps" screen: carry on with the install.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (Updater.state.value is Updater.State.NeedsPermission && ctx.packageManager.canRequestPackageInstalls()) {
+            Updater.install(ctx)
+        }
+    }
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("App updates", style = MaterialTheme.typography.titleMedium)
+            val line = when (val s = state) {
+                Updater.State.Idle -> "Tap Check for update to see if a newer version is out."
+                Updater.State.Checking -> "Checking for updates..."
+                is Updater.State.UpToDate -> "You're up to date (version ${s.versionName})."
+                is Updater.State.Available -> "Version ${s.release.versionName} is ready to download."
+                is Updater.State.Downloading -> "Downloading version ${s.release.versionName}... ${(s.progress * 100).toInt()}%"
+                is Updater.State.Ready -> "Version ${s.release.versionName} is downloaded. Tap Install if the installer didn't open."
+                is Updater.State.NeedsPermission -> "Android needs your OK first. Tap Allow installs, switch on Dengar, then come back."
+                is Updater.State.Failed -> s.message
+            }
+            Text(
+                line,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 6.dp),
+                color = if (state is Updater.State.Failed) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            (state as? Updater.State.Downloading)?.let {
+                LinearProgressIndicator(
+                    progress = { it.progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                )
+            }
+            Row(Modifier.padding(top = 12.dp)) {
+                when (val s = state) {
+                    is Updater.State.Available -> {
+                        Button(onClick = { Updater.download(ctx, s.release) }) { Text("Update") }
+                    }
+                    is Updater.State.Ready -> {
+                        Button(onClick = { Updater.install(ctx) }) { Text("Install") }
+                    }
+                    is Updater.State.NeedsPermission -> {
+                        Button(onClick = { Updater.openInstallPermission(ctx) }) { Text("Allow installs") }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = { Updater.install(ctx) }) { Text("Install") }
+                    }
+                    is Updater.State.Failed -> {
+                        val rel = s.release
+                        if (rel != null) {
+                            Button(onClick = { Updater.download(ctx, rel) }) { Text("Try again") }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        OutlinedButton(onClick = { Updater.check(ctx) }) { Text("Check for update") }
+                    }
+                    Updater.State.Checking, is Updater.State.Downloading -> {
+                        OutlinedButton(onClick = {}, enabled = false) { Text("Check for update") }
+                    }
+                    else -> {
+                        OutlinedButton(onClick = { Updater.check(ctx) }) { Text("Check for update") }
                     }
                 }
             }
