@@ -37,6 +37,7 @@ class DownloadService : Service() {
         }
         intent?.getStringExtra(EXTRA_URL)?.let { Downloads.enqueue(it, intent.getBooleanExtra(EXTRA_HQ, false)) }
         if (intent?.getBooleanExtra(EXTRA_RETRY, false) == true) Downloads.enqueueRetry()
+        if (intent?.getBooleanExtra(EXTRA_RESUME, false) == true) Downloads.resumeQueue()
         intent?.getStringArrayExtra(EXTRA_KARAOKE_IDS)?.let { Separator.enqueue(it.toList()) }
         if (watcher == null) {
             watcher = scope.launch {
@@ -97,6 +98,7 @@ class DownloadService : Service() {
         const val EXTRA_URL = "url"
         const val EXTRA_HQ = "hq"
         const val EXTRA_RETRY = "retry"
+        const val EXTRA_RESUME = "resume"
         const val EXTRA_KARAOKE_IDS = "karaoke_ids"
         private const val NOTIF_ID = 42
     }

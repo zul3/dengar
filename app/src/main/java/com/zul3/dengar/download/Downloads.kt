@@ -18,6 +18,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.Image
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
@@ -40,6 +42,9 @@ data class DlItem(
     val durationSec: Long = -1,
 )
 
+/** A link waiting its turn. Kept on disk so the line survives the app being closed. */
+data class QueuedLink(val url: String, val highQuality: Boolean)
+
 object Downloads {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
@@ -53,6 +58,47 @@ object Downloads {
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
+
+    /**
+     * Links in line, oldest first. The first one is being downloaded. A new link joins the
+     * end, so a playlist that is downloading always finishes before the next link starts.
+     */
+    private val _queue = MutableStateFlow<List<QueuedLink>>(emptyList())
+    val queue: StateFlow<List<QueuedLink>> = _queue
+    private var queueFile: File? = null
+    private val lock = Any()
+    private var running = false
+
+    fun init(ctx: Context) {
+        val f = File(ctx.filesDir, "download_queue.json")
+        queueFile = f
+        _queue.value = runCatching {
+            val arr = JSONArray(f.readText())
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                QueuedLink(o.getString("url"), o.optBoolean("hq", false))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveQueue() {
+        val f = queueFile ?: return
+        runCatching {
+            val arr = JSONArray()
+            _queue.value.forEach { arr.put(JSONObject().put("url", it.url).put("hq", it.highQuality)) }
+            f.writeText(arr.toString())
+        }
+    }
+
+    /** Carries on with links left in line when the app was closed or stopped by the phone. */
+    fun resumeIfNeeded(ctx: Context) {
+        if (_queue.value.isEmpty() || running) return
+        runCatching {
+            ContextCompat.startForegroundService(
+                ctx, Intent(ctx, DownloadService::class.java).putExtra(DownloadService.EXTRA_RESUME, true)
+            )
+        }
+    }
 
     fun start(ctx: Context, link: String, highQuality: Boolean = false) {
         val url = YouTube.extractUrl(link) ?: link.trim()
@@ -71,12 +117,44 @@ object Downloads {
     }
 
     internal fun enqueue(url: String, highQuality: Boolean = false) {
-        // A new link starts a fresh list once the last one has finished, so counts stay per link.
-        if (_pending.value == 0) clearFinished()
+        // A new link starts a fresh list once everything before it has finished, so counts stay per batch.
+        if (_pending.value == 0 && _queue.value.isEmpty()) clearFinished()
+        synchronized(lock) {
+            _queue.update { it + QueuedLink(url, highQuality) }
+            saveQueue()
+        }
+        runQueue()
+    }
+
+    internal fun resumeQueue() = runQueue()
+
+    /** One worker takes links from the front of the line, one at a time, until it is empty. */
+    private fun runQueue() {
+        synchronized(lock) {
+            if (running || _queue.value.isEmpty()) return
+            running = true
+        }
         _pending.update { it + 1 }
         scope.launch {
             try {
-                mutex.withLock { process(url, highQuality) }
+                while (true) {
+                    val next = synchronized(lock) {
+                        _queue.value.firstOrNull().also { if (it == null) running = false }
+                    } ?: break
+                    try {
+                        mutex.withLock { process(next.url, next.highQuality) }
+                    } finally {
+                        synchronized(lock) {
+                            val q = _queue.value
+                            val i = q.indexOf(next)
+                            if (i >= 0) _queue.value = q.toMutableList().apply { removeAt(i) }
+                            saveQueue()
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                synchronized(lock) { running = false }
+                throw t
             } finally {
                 _pending.update { it - 1 }
             }
@@ -145,6 +223,18 @@ object Downloads {
      */
     private fun downloadOne(item: DlItem) {
         set(item.key) { it.copy(status = DlStatus.Working, progress = 0f, note = null, error = null) }
+        // Songs already on the phone are skipped without asking YouTube, so a resumed playlist
+        // gets back quickly to where it stopped.
+        videoId(item.url)?.let { id ->
+            val existing = Library.song(id)
+            if (existing != null && Library.fileOf(existing).exists() && !(item.highQuality && !existing.highQuality)) {
+                Library.addToPlaylist(item.playlistId, id)
+                set(item.key) {
+                    it.copy(title = existing.title, status = DlStatus.Skipped, progress = 1f, note = "Already on your phone")
+                }
+                return
+            }
+        }
         var lastError: Exception? = null
         var info: StreamInfo? = null
         for (attempt in 0 until 3) {
@@ -184,6 +274,9 @@ object Downloads {
             )
         }
     }
+
+    private val idRe = Regex("""(?:[?&]v=|youtu\.be/|/shorts/)([A-Za-z0-9_-]{11})""")
+    private fun videoId(url: String): String? = idRe.find(url)?.groupValues?.get(1)
 
     private fun isRetryable(e: Exception): Boolean {
         val m = e.message ?: ""

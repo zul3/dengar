@@ -16,6 +16,7 @@ class DengarApp : Application() {
         NewPipe.init(NpDownloader())
         Settings.init(this)
         Library.init(this)
+        com.zul3.dengar.download.Downloads.init(this)
         Backup.init(this)
         Separator.init(this)
         val nm = getSystemService(NotificationManager::class.java)

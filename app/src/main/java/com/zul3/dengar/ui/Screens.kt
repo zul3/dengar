@@ -476,11 +476,12 @@ private fun DownloadStatusButton() {
     val items by Downloads.items.collectAsStateWithLifecycle()
     val message by Downloads.message.collectAsStateWithLifecycle()
     val pending by Downloads.pending.collectAsStateWithLifecycle()
+    val queue by Downloads.queue.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     if (items.isEmpty() && message == null && pending == 0) return
     val failed = items.count { it.status == DlStatus.Failed }
     val left = items.count { it.status == DlStatus.Queued || it.status == DlStatus.Working }
-    val busy = left > 0 || pending > 0
+    val busy = left > 0 || pending > 0 || queue.isNotEmpty()
     Box(
         Modifier.padding(start = 8.dp).size(48.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
@@ -514,6 +515,7 @@ private fun DownloadPanel(onClose: () -> Unit) {
     val ctx = LocalContext.current
     val items by Downloads.items.collectAsStateWithLifecycle()
     val message by Downloads.message.collectAsStateWithLifecycle()
+    val queue by Downloads.queue.collectAsStateWithLifecycle()
     var detail by remember { mutableStateOf<DlItem?>(null) }
     LaunchedEffect(items.isEmpty() && message == null) { if (items.isEmpty() && message == null) onClose() }
     val saved = items.count { it.status == DlStatus.Done || it.status == DlStatus.Skipped }
@@ -541,6 +543,15 @@ private fun DownloadPanel(onClose: () -> Unit) {
                 IconButton(onClick = onClose) { Icon(Icons.Default.Close, "Close") }
             }
             message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            val waiting = queue.size - 1
+            if (waiting > 0) {
+                Text(
+                    if (waiting == 1) "1 more link waiting. It starts when this one finishes."
+                    else "$waiting more links waiting. Each starts when the one before finishes.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
             if (failed > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -785,7 +796,7 @@ private fun PlaylistScreen(
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             Button(
-                onClick = { if (songs.isNotEmpty()) player.play(songs, if (player.shuffle) songs.indices.random() else 0) },
+                onClick = { if (songs.isNotEmpty()) player.play(songs, if (player.shuffle) com.zul3.dengar.player.BalancedShuffle.pickStart(songs.map { it.id }) else 0) },
                 enabled = songs.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             ) {

@@ -13,15 +13,20 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.source.DefaultShuffleOrder
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.zul3.dengar.data.Settings
 import com.zul3.dengar.ui.MainActivity
+import kotlin.random.Random
 
 /** Plays music in the background with lock-screen and notification controls. */
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    /** The song list the current balanced shuffle order was made for. */
+    private var shuffledFor: List<String>? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -50,11 +55,36 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 Karaoke.playingInstrumental = mediaItem?.mediaId?.startsWith(PlayerConnection.INST) == true
             }
+
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) balanceShuffle(player)
+            }
+
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                if (shuffleModeEnabled) {
+                    shuffledFor = null
+                    balanceShuffle(player)
+                }
+            }
         })
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+    }
+
+    /** Replaces the player's random shuffle with one that is fair to every playlist. */
+    private fun balanceShuffle(player: ExoPlayer) {
+        if (!player.shuffleModeEnabled) return
+        val count = player.mediaItemCount
+        if (count < 3) return
+        val ids = (0 until count).map { player.getMediaItemAt(it).mediaId.removePrefix(PlayerConnection.INST) }
+        if (ids == shuffledFor) return
+        shuffledFor = ids
+        runCatching {
+            val order = BalancedShuffle.order(ids, player.currentMediaItemIndex)
+            player.setShuffleOrder(DefaultShuffleOrder(order, Random.nextLong()))
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
