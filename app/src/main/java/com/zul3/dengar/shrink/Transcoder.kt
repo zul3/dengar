@@ -119,7 +119,7 @@ object Transcoder {
                         val buf = d.getInputBuffer(i)!!
                         val n = ex.readSampleData(buf, 0)
                         if (n < 0) {
-                            d.queueInputBuffer(i, 0, 0, 0, MediaCod.BUFFER_FLAG_END_OF_STREAM)
+                            d.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             extractorDone = true
                         } else {
                             d.queueInputBuffer(i, 0, n, ex.sampleTime, 0)
@@ -132,7 +132,7 @@ object Transcoder {
                 // 2. Decoder -> PCM queue
                 if (!decoderDone) {
                     val o = d.dequeueOutputBuffer(info, TIMEOUT_US)
-                    if (o == MediaCod.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         if (enc == null && !startEncoder(d.outputFormat)) return false
                         progressed = true
                     } else if (o >= 0) {
@@ -147,7 +147,7 @@ object Transcoder {
                             resampler!!.process(arr, arr.size / channels, pcm)
                         }
                         d.releaseOutputBuffer(o, false)
-                        if (info.flags and MediaCod.BUFFER_FLAG_END_OF_STREAM != 0) decoderDone = true
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) decoderDone = true
                         progressed = true
                     }
                 }
@@ -162,7 +162,7 @@ object Transcoder {
                         buf.clear()
                         val pts = framesFed * 1_000_000L / OUT_RATE
                         if (pcm.size == 0 && decoderDone) {
-                            e.queueInputBuffer(i, 0, 0, pts, MediaCod.BUFFER_FLAG_END_OF_STREAM)
+                            e.queueInputBuffer(i, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             encoderInputDone = true
                             progressed = true
                             break
@@ -182,7 +182,7 @@ object Transcoder {
                 // 4. Encoder -> Ogg file
                 if (e != null) {
                     val o = e.dequeueOutputBuffer(info, TIMEOUT_US)
-                    if (o == MediaCod.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         val m = MediaMuxer(dst.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG)
                         muxTrack = m.addTrack(e.outputFormat)
                         m.start()
@@ -190,7 +190,7 @@ object Transcoder {
                         muxStarted = true
                         progressed = true
                     } else if (o >= 0) {
-                        val isConfig = info.flags and MediaCod.BUFFER_FLAG_CODEC_CONFIG != 0
+                        val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                         if (!isConfig && info.size > 0 && muxStarted) {
                             val buf = e.getOutputBuffer(o)!!
                             buf.position(info.offset)
@@ -198,7 +198,7 @@ object Transcoder {
                             muxer!!.writeSampleData(muxTrack, buf, info)
                         }
                         e.releaseOutputBuffer(o, false)
-                        if (info.flags and MediaCod.BUFFER_FLAG_END_OF_STREAM != 0) encoderDone = true
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) encoderDone = true
                         progressed = true
                     }
                 }
