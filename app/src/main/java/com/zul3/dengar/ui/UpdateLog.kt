@@ -46,6 +46,14 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "23 Dec 2026", "Pick playlists for the Songs tab",
+            listOf(
+                "Each playlist in the Playlists tab has a Songs tab switch.",
+                "Switch one off and its songs leave the Songs tab, and Shuffle there. The playlist and its songs stay.",
+                "A song still shows if another playlist that is switched on has it.",
+            ),
+        ),
+        AppUpdate(
             "23 Dec 2026", "Sound settings",
             listOf(
                 "New Sound settings in the menu, or the slider icon in Now Playing. Every change plays live.",

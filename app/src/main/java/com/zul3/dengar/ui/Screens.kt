@@ -180,7 +180,8 @@ private fun HomeScreen(
     var tab by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirm by remember { mutableStateOf(false) }
-    val songs = remember(lib.songs) { lib.songs.sortedByDescending { it.addedAt } }
+    val songs = remember(lib.songs, lib.playlists) { lib.songsTabSongs().sortedByDescending { it.addedAt } }
+    val hiddenCount = lib.songs.size - songs.size
 
     LaunchedEffect(tab) { selected = emptySet() }
     BackHandler(enabled = selected.isNotEmpty()) { selected = emptySet() }
@@ -206,12 +207,22 @@ private fun HomeScreen(
         Column(Modifier.padding(pad).fillMaxSize()) {
             LinkInput(sharedLink)
             TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Songs (${lib.songs.size})") })
+                Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Songs (${songs.size})") })
                 Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Playlists (${lib.playlists.size})") })
             }
             if (tab == 0) {
+                if (hiddenCount > 0) {
+                    Text(
+                        "$hiddenCount songs hidden. Choose which playlists show here in the Playlists tab.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
                 if (songs.isNotEmpty()) PlayModeRow(player)
-                if (songs.isEmpty()) {
+                if (songs.isEmpty() && lib.songs.isNotEmpty()) {
+                    EmptyHint("No playlists shown", "Switch on Songs tab for a playlist in the Playlists tab.")
+                } else if (songs.isEmpty()) {
                     EmptyHint("No songs yet", "Paste a YouTube link above, or share a video to Dengar from the YouTube app.")
                 } else {
                     LazyColumn(Modifier.weight(1f)) {
@@ -235,6 +246,12 @@ private fun HomeScreen(
                 if (lib.playlists.isEmpty()) {
                     EmptyHint("No playlists yet", "Paste a YouTube playlist link and every song in it downloads.")
                 } else {
+                    Text(
+                        "The switch on each playlist picks whether its songs show in the Songs tab.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
                     LazyColumn(Modifier.weight(1f)) {
                         items(lib.playlists, key = { it.id }) { pl ->
                             PlaylistRow(
@@ -764,7 +781,19 @@ private fun PlaylistRow(
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null, tint = MaterialTheme.colorScheme.primary)
+        if (!selecting) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.material3.Switch(
+                    checked = pl.inSongs,
+                    onCheckedChange = { Library.setInSongs(pl.id, it) },
+                )
+                Text(
+                    "Songs tab",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

@@ -37,6 +37,8 @@ data class Playlist(
     val sourceUrl: String?,
     /** Kept in the user's chosen folder too, so it survives an uninstall. */
     val saved: Boolean = false,
+    /** Its songs show in the Songs tab. */
+    val inSongs: Boolean = true,
 )
 
 data class LibraryState(
@@ -46,6 +48,17 @@ data class LibraryState(
     val totalBytes: Long get() = songs.sumOf { it.sizeBytes }
     val karaokeCount: Int get() = songs.count { it.instrumentalFile != null }
     fun song(id: String) = songs.firstOrNull { it.id == id }
+
+    /**
+     * Songs for the Songs tab: songs in at least one playlist that is shown there, plus songs
+     * in no playlist at all. A song in a hidden playlist still shows if another shown playlist has it.
+     */
+    fun songsTabSongs(): List<Song> {
+        if (playlists.all { it.inSongs }) return songs
+        val shown = playlists.filter { it.inSongs }.flatMap { it.songIds }.toSet()
+        val inAny = playlists.flatMap { it.songIds }.toSet()
+        return songs.filter { it.id in shown || it.id !in inAny }
+    }
 }
 
 /** All music lives on the phone, in this app's own Music folder. */
@@ -117,6 +130,13 @@ object Library {
         val inPlaylists = s.playlists.flatMap { it.songIds }.toSet()
         val loose = s.songs.sortedBy { it.addedAt }.map { it.id }.filterNot { it in inPlaylists }
         commit(s.copy(playlists = s.playlists + Playlist(STANDALONE_ID, STANDALONE_NAME, loose, null)))
+    }
+
+    /** Shows or hides a playlist's songs in the Songs tab. */
+    @Synchronized
+    fun setInSongs(id: String, show: Boolean) {
+        val s = _state.value
+        commit(s.copy(playlists = s.playlists.map { if (it.id == id) it.copy(inSongs = show) else it }))
     }
 
     /** Marks a playlist to be kept in the save folder, or not. */
@@ -249,6 +269,7 @@ object Library {
                     songIds = p.optJSONArray("songIds")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
                     sourceUrl = p.optString("sourceUrl").ifBlank { null },
                     saved = p.optBoolean("saved"),
+                    inSongs = p.optBoolean("inSongs", true),
                 )
             }
             _state.value = LibraryState(songs, playlists)
@@ -273,7 +294,7 @@ object Library {
             s.playlists.forEach {
                 put(JSONObject().put("id", it.id).put("name", it.name)
                     .put("songIds", JSONArray(it.songIds)).put("sourceUrl", it.sourceUrl ?: "")
-                    .put("saved", it.saved))
+                    .put("saved", it.saved).put("inSongs", it.inSongs))
             }
         })
         val tmp = File(dbFile.path + ".tmp")
