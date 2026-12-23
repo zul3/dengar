@@ -46,6 +46,16 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "23 Dec 2026", "Sound settings",
+            listOf(
+                "New Sound settings in the menu, or the slider icon in Now Playing. Every change plays live.",
+                "Mixer channel like the MG16: low cut 80 Hz, LOW, MID with its frequency, HIGH, and a COMP knob.",
+                "10-band equalizer, stereo width, balance and preamp.",
+                "Reverb with 11 rooms: small room to cathedral, plate and spring. It is off until you turn it on.",
+                "Presets, including Yamaha MG16: 80 Hz cut, a little LOW and HIGH, MID at 2.5 kHz, COMP 3.5 and Hall reverb.",
+            ),
+        ),
+        AppUpdate(
             "22 Dec 2026", "Smaller songs, on their own",
             listOf(
                 "Songs are now made about half the size, right on your phone. No button: it just happens.",

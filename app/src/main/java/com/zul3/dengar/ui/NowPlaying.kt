@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,7 +74,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 @Composable
-fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit) {
+fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit, onOpenSound: () -> Unit = {}) {
     var position by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(0f) }
@@ -94,6 +95,7 @@ fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close", Modifier.size(32.dp)) }
                 Text("Now playing", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = onOpenSound) { Icon(Icons.Default.Tune, "Sound settings") }
                 Logo(28.dp)
             }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

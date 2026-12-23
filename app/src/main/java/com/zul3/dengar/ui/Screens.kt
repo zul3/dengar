@@ -120,6 +120,7 @@ private sealed interface Screen {
     data object NowPlaying : Screen
     data class Updates(val check: Boolean = false) : Screen
     data object Search : Screen
+    data object Sound : Screen
 }
 
 @Composable
@@ -138,7 +139,12 @@ fun DengarRoot(player: PlayerConnection, sharedLink: MutableState<String?>) {
             onOpenPlaylist = { open(Screen.PlaylistView(it)) },
             onOpenPlayer = { open(Screen.NowPlaying) },
             onOpenLog = { check -> open(Screen.Updates(check)) },
-            onOpenSearch = { open(Screen.Search) })
+            onOpenSearch = { open(Screen.Search) },
+            onOpenSound = { open(Screen.Sound) })
+        Screen.Sound -> SoundScreen(
+            onBack = ::back,
+            bottomBar = { if (current != null) MiniPlayer(current, player) { open(Screen.NowPlaying) } },
+        )
         is Screen.Updates -> UpdateLogScreen(checkNow = screen.check, onBack = ::back)
         Screen.Search -> SearchScreen(lib, player, current, onBack = ::back)
         is Screen.PlaylistView -> {
@@ -151,7 +157,7 @@ fun DengarRoot(player: PlayerConnection, sharedLink: MutableState<String?>) {
         }
         Screen.NowPlaying -> {
             if (current == null) LaunchedEffect(Unit) { back() }
-            else NowPlayingScreen(current, player, onBack = ::back)
+            else NowPlayingScreen(current, player, onBack = ::back, onOpenSound = { open(Screen.Sound) })
         }
     }
 }
@@ -168,6 +174,7 @@ private fun HomeScreen(
     onOpenPlayer: () -> Unit,
     onOpenLog: (Boolean) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenSound: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var tab by remember { mutableStateOf(0) }
@@ -191,7 +198,7 @@ private fun HomeScreen(
                     onDelete = { confirm = true },
                 )
             } else {
-                BrandBar(lib, onOpenLog, onOpenSearch)
+                BrandBar(lib, onOpenLog, onOpenSearch, onOpenSound)
             }
         },
         bottomBar = { if (current != null) MiniPlayer(current, player, onOpenPlayer) },
@@ -279,7 +286,7 @@ private fun HomeScreen(
 private fun Set<String>.toggle(id: String) = if (id in this) this - id else this + id
 
 @Composable
-private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSearch: () -> Unit) {
+private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSearch: () -> Unit, onOpenSound: () -> Unit) {
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -310,6 +317,10 @@ private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSear
                 DropdownMenuItem(
                     text = { Text("Restore saved playlists") },
                     onClick = { menu = false; restore = true },
+                )
+                DropdownMenuItem(
+                    text = { Text("Sound settings") },
+                    onClick = { menu = false; onOpenSound() },
                 )
                 val skipSilence by Settings.skipSilence.collectAsStateWithLifecycle()
                 DropdownMenuItem(

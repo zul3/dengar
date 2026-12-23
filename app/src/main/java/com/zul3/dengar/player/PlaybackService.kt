@@ -42,7 +42,7 @@ class PlaybackService : MediaSessionService() {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink = DefaultAudioSink.Builder(context)
-                .setAudioProcessors(arrayOf(KaraokeProcessor()))
+                .setAudioProcessors(arrayOf(KaraokeProcessor(), com.zul3.dengar.sound.SoundProcessor()))
                 .build()
         }
         val player = ExoPlayer.Builder(this, renderers)
