@@ -17,7 +17,7 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /** One RBJ biquad filter for one channel. */
-private class Biquad {
+internal class Biquad {
     var b0 = 1f; var b1 = 0f; var b2 = 0f; var a1 = 0f; var a2 = 0f
     private var x1 = 0f; private var x2 = 0f; private var y1 = 0f; private var y2 = 0f
 
@@ -60,7 +60,7 @@ private class Biquad {
 }
 
 /** Freeverb (public domain, Jezar at Dreampoint), stereo. */
-private class Freeverb(fs: Int) {
+internal class Freeverb(fs: Int) {
     private class Comb(n: Int) {
         val buf = FloatArray(n); var i = 0; var store = 0f
         fun process(x: Float, fb: Float, d1: Float, d2: Float): Float {
@@ -132,8 +132,8 @@ private class Freeverb(fs: Int) {
 }
 
 /**
- * The live sound engine: low cut, mixer LOW/MID/HIGH, 10-band equalizer, one-knob
- * compressor, reverb, stereo width, balance and a soft limiter. It reads [Sound.current]
+ * The live sound engine for music: low cut, mixer LOW/MID/HIGH, 10-band equalizer, one-knob
+ * compressor, stereo width, balance and a soft limiter. Reverb is only on the Mic voice. It reads [Sound.current]
  * on every block of audio, so every change is heard within a fraction of a second.
  */
 @OptIn(UnstableApi::class)
@@ -146,8 +146,6 @@ class SoundProcessor : BaseAudioProcessor() {
     private val high = arrayOf(Biquad(), Biquad())
     private val eq = Array(10) { arrayOf(Biquad(), Biquad()) }
     private var eqActive = BooleanArray(10)
-    private var reverb: Freeverb? = null
-    private val wet = FloatArray(2)
     private var preamp = 1f
     private var env = 0f
     private var compAttack = 0f; private var compRelease = 0f
@@ -158,7 +156,6 @@ class SoundProcessor : BaseAudioProcessor() {
             return AudioFormat.NOT_SET
         }
         fs = inputAudioFormat.sampleRate
-        reverb = Freeverb(fs)
         applied = null
         return inputAudioFormat
     }
@@ -181,9 +178,6 @@ class SoundProcessor : BaseAudioProcessor() {
         compMakeup = 10f.pow((6f * s.comp) / 20f)
         compAttack = exp(-1f / (fs * 0.005f))
         compRelease = exp(-1f / (fs * 0.15f))
-        reverb?.set(s.reverb, s.reverbSize, fs)
-        val was = applied
-        if (was != null && was.reverbOn && !s.reverbOn) reverb?.clear()
         applied = s
     }
 
@@ -200,8 +194,6 @@ class SoundProcessor : BaseAudioProcessor() {
         if (s !== applied) applySettings(s)
         val useLow = s.lowDb != 0f; val useMid = s.midDb != 0f; val useHigh = s.highDb != 0f
         val useComp = s.comp > 0f
-        val rv = if (s.reverbOn && s.reverbMix > 0f) reverb else null
-        val mix = s.reverbMix
         val width = s.width
         val balL = minOf(1f, 1f - s.balance); val balR = minOf(1f, 1f + s.balance)
         while (inputBuffer.remaining() >= 4) {
@@ -221,11 +213,6 @@ class SoundProcessor : BaseAudioProcessor() {
                     g *= exp(ln(env / compThresh) * (1f / compRatio - 1f))
                 }
                 l *= g; r *= g
-            }
-            if (rv != null) {
-                rv.process(l, r, wet)
-                l += wet[0] * mix * 3f
-                r += wet[1] * mix * 3f
             }
             if (width != 1f) {
                 val m = (l + r) * 0.5f; val sd = (l - r) * 0.5f * width
@@ -247,7 +234,6 @@ class SoundProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         lowCut.forEach { it.reset() }; low.forEach { it.reset() }; mid.forEach { it.reset() }
         high.forEach { it.reset() }; eq.forEach { p -> p.forEach { it.reset() } }
-        reverb?.clear()
         env = 0f
     }
 }

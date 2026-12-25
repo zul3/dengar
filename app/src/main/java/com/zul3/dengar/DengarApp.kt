@@ -17,6 +17,7 @@ class DengarApp : Application() {
         Settings.init(this)
         com.zul3.dengar.data.Net.init(this)
         com.zul3.dengar.sound.Sound.init(this)
+        com.zul3.dengar.sound.Voice.init(this)
         Library.init(this)
         com.zul3.dengar.download.Downloads.init(this)
         Backup.init(this)

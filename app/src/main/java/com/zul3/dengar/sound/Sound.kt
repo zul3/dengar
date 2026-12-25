@@ -97,8 +97,8 @@ object Sound {
     val presets = listOf(
         Preset("Flat", "No change", SoundState()),
         Preset(
-            "Yamaha MG16", "Like a vocal channel on your MG16: 80 Hz cut, a little LOW and HIGH, " +
-                "a touch of MID at 2.5 kHz, COMP about a third, SPX Hall on the FX send",
+            "Yamaha MG16", "Like a channel on your MG16: 80 Hz cut, a little LOW and HIGH, " +
+                "a touch of MID at 2.5 kHz, COMP about a third. The SPX-style Hall is on your voice in Mic mode.",
             SoundState(
                 lowCut = true, lowDb = 3f, midDb = 2f, midFreq = 2500f, highDb = 3f, comp = 0.35f,
                 reverb = ReverbType.HALL, reverbMix = 0.18f, width = 1.1f,

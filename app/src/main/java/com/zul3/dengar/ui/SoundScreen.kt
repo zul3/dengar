@@ -65,7 +65,7 @@ fun SoundScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
         AlertDialog(
             onDismissRequest = { askReset = false },
             title = { Text("Reset to default?") },
-            text = { Text("Every sound setting goes back to the start: preset Flat, equalizer flat, mixer and level at 0, reverb off.") },
+            text = { Text("Every sound setting goes back to the start: preset Flat, equalizer flat, mixer and level at 0.") },
             confirmButton = { TextButton(onClick = { Sound.reset(); askReset = false }) { Text("Reset") } },
             dismissButton = { TextButton(onClick = { askReset = false }) { Text("Cancel") } },
         )
@@ -133,29 +133,11 @@ fun SoundScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
                 }
             }
             item {
-                Section("Reverb") {
-                    SwitchRow("Reverb", s.reverbOn) { v -> Sound.update { it.copy(reverbOn = v) } }
-                    Text(
-                        if (s.reverbOn) "On. It uses a bit more battery." else "Off. Turn it on to try it.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReverbType.entries.forEach { t ->
-                            FilterChip(
-                                selected = s.reverb == t,
-                                onClick = { Sound.update { it.copy(reverb = t) } },
-                                label = { Text(t.label) },
-                            )
-                        }
-                    }
-                    LabeledSlider("Amount", "${(s.reverbMix * 100).roundToInt()}%", s.reverbMix, 0f..1f) { v ->
-                        Sound.update { it.copy(reverbMix = v) }
-                    }
-                    LabeledSlider("Room size", "${(s.reverbSize * 100).roundToInt()}%", s.reverbSize, 0.5f..1.5f) { v ->
-                        Sound.update { it.copy(reverbSize = v) }
-                    }
-                }
+                Text(
+                    "Reverb is on your voice in Mic mode (menu > Mic mode), not on music.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             item {
                 Section("Stereo and level") {
@@ -174,7 +156,7 @@ fun SoundScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
@@ -184,7 +166,7 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(checked = checked, onCheckedChange = onChange)
@@ -192,7 +174,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 }
 
 @Composable
-private fun LabeledSlider(label: String, value: String, v: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+internal fun LabeledSlider(label: String, value: String, v: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth()) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        // Android doesn't let an app hear the mic from the background, so Mic mode stops here.
+        com.zul3.dengar.sound.Voice.stop()
         player.disconnect()
         super.onStop()
     }

@@ -46,8 +46,12 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
-            "25 Dec 2026", "Equalizer graph, Reset to default",
+            "25 Dec 2026", "Mic mode, equalizer graph, smarter suggestions",
             listOf(
+                "New Mic mode in the menu: your phone becomes a mic. Your voice plays through the connected speaker, with reverb on your voice.",
+                "Reverb is now only on your voice in Mic mode, not on music.",
+                "Suggestion tab now goes by the genres of your playlists: top songs and latest songs of each, plus more from artists you like.",
+                "Suggestions never show songs you already have, even another upload of the same song.",
                 "The equalizer is now a line graph. Drag a point up or down, or tap where you want it. You hear it live.",
                 "New Reset to default in Sound settings, at the top and the bottom. It puts every sound setting back to the start, after you confirm.",
             ),

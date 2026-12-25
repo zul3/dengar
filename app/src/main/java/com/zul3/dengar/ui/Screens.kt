@@ -123,6 +123,7 @@ private sealed interface Screen {
     data class Updates(val check: Boolean = false) : Screen
     data object Search : Screen
     data object Sound : Screen
+    data object Mic : Screen
 }
 
 @Composable
@@ -136,13 +137,26 @@ fun DengarRoot(player: PlayerConnection, sharedLink: MutableState<String?>) {
 
     val current = player.currentId?.let { lib.song(it) }
 
+    // Keep the screen on while Mic mode is live, since the mic stops when the app leaves the screen.
+    val micLive by com.zul3.dengar.sound.Voice.running.collectAsStateWithLifecycle()
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(micLive) {
+        view.keepScreenOn = micLive
+        onDispose { view.keepScreenOn = false }
+    }
+
     when (screen) {
         Screen.Home -> HomeScreen(lib, player, current, sharedLink,
             onOpenPlaylist = { open(Screen.PlaylistView(it)) },
             onOpenPlayer = { open(Screen.NowPlaying) },
             onOpenLog = { check -> open(Screen.Updates(check)) },
             onOpenSearch = { open(Screen.Search) },
-            onOpenSound = { open(Screen.Sound) })
+            onOpenSound = { open(Screen.Sound) },
+            onOpenMic = { open(Screen.Mic) })
+        Screen.Mic -> MicScreen(
+            onBack = ::back,
+            bottomBar = { if (current != null) MiniPlayer(current, player) { open(Screen.NowPlaying) } },
+        )
         Screen.Sound -> SoundScreen(
             onBack = ::back,
             bottomBar = { if (current != null) MiniPlayer(current, player) { open(Screen.NowPlaying) } },
@@ -177,6 +191,7 @@ private fun HomeScreen(
     onOpenLog: (Boolean) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSound: () -> Unit,
+    onOpenMic: () -> Unit,
 ) {
     val ctx = LocalContext.current
     // Swipe left and right between Songs and Playlists, or tap a tab.
@@ -204,7 +219,7 @@ private fun HomeScreen(
                     onDelete = { confirm = true },
                 )
             } else {
-                BrandBar(lib, onOpenLog, onOpenSearch, onOpenSound)
+                BrandBar(lib, onOpenLog, onOpenSearch, onOpenSound, onOpenMic)
             }
         },
         bottomBar = { if (current != null) MiniPlayer(current, player, onOpenPlayer) },
@@ -327,7 +342,7 @@ private fun HomeScreen(
 private fun Set<String>.toggle(id: String) = if (id in this) this - id else this + id
 
 @Composable
-private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSearch: () -> Unit, onOpenSound: () -> Unit) {
+private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSearch: () -> Unit, onOpenSound: () -> Unit, onOpenMic: () -> Unit) {
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -362,6 +377,10 @@ private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSear
                 DropdownMenuItem(
                     text = { Text("Sound settings") },
                     onClick = { menu = false; onOpenSound() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Mic mode") },
+                    onClick = { menu = false; onOpenMic() },
                 )
                 val skipSilence by Settings.skipSilence.collectAsStateWithLifecycle()
                 DropdownMenuItem(
