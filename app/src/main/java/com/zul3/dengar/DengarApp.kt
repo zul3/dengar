@@ -15,6 +15,7 @@ class DengarApp : Application() {
         super.onCreate()
         NewPipe.init(NpDownloader())
         Settings.init(this)
+        com.zul3.dengar.data.Net.init(this)
         com.zul3.dengar.sound.Sound.init(this)
         Library.init(this)
         com.zul3.dengar.download.Downloads.init(this)

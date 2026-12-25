@@ -101,6 +101,8 @@ import com.zul3.dengar.karaoke.Separator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.media3.common.Player
@@ -178,7 +180,7 @@ private fun HomeScreen(
 ) {
     val ctx = LocalContext.current
     // Swipe left and right between Songs and Playlists, or tap a tab.
-    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
+    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
     val tab = pager.currentPage
     val tabScope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(setOf<String>()) }
@@ -212,6 +214,14 @@ private fun HomeScreen(
             TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
                 Tab(tab == 0, onClick = { tabScope.launch { pager.animateScrollToPage(0) } }, text = { Text("Songs (${songs.size})") })
                 Tab(tab == 1, onClick = { tabScope.launch { pager.animateScrollToPage(1) } }, text = { Text("Playlists (${lib.playlists.size})") })
+                // Suggestion tab: greyed out and not tappable while offline.
+                val online by com.zul3.dengar.data.Net.online.collectAsStateWithLifecycle()
+                Tab(
+                    tab == 2,
+                    onClick = { tabScope.launch { pager.animateScrollToPage(2) } },
+                    enabled = online,
+                    text = { Text("Suggestion") },
+                )
             }
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pager,
@@ -219,7 +229,9 @@ private fun HomeScreen(
                 userScrollEnabled = selected.isEmpty(),
                 key = { it },
             ) { page ->
-                Column(Modifier.fillMaxSize()) {
+                if (page == 2) {
+                    SuggestionsPage()
+                } else Column(Modifier.fillMaxSize()) {
                     if (page == 0) {
                         if (hiddenCount > 0) {
                             Text(
@@ -725,6 +737,15 @@ private fun SongRow(
                 color = MaterialTheme.colorScheme.secondary)
         }
         if (!selecting) {
+            val libState by Library.state.collectAsStateWithLifecycle()
+            val fav = libState.isFavourite(song.id)
+            IconButton(onClick = { Library.toggleFavourite(song.id) }) {
+                Icon(
+                    if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    if (fav) "Remove from Favourites" else "Add to Favourites",
+                    tint = if (fav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Song options") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

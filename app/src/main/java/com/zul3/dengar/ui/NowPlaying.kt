@@ -42,6 +42,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,9 +102,19 @@ fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit, o
             }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Cover(song, 72.dp)
-                Column(Modifier.padding(start = 14.dp)) {
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(song.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val libState by com.zul3.dengar.data.Library.state.collectAsStateWithLifecycle()
+                val fav = libState.isFavourite(song.id)
+                IconButton(onClick = { com.zul3.dengar.data.Library.toggleFavourite(song.id) }) {
+                    Icon(
+                        if (fav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        if (fav) "Remove from Favourites" else "Add to Favourites",
+                        tint = if (fav) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                    )
                 }
             }
 

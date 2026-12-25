@@ -36,7 +36,12 @@ class DownloadService : Service() {
         } else {
             startForeground(NOTIF_ID, n)
         }
-        intent?.getStringExtra(EXTRA_URL)?.let { Downloads.enqueue(it, intent.getBooleanExtra(EXTRA_HQ, false)) }
+        intent?.getStringExtra(EXTRA_URL)?.let {
+            Downloads.enqueue(
+                it, intent.getBooleanExtra(EXTRA_HQ, false),
+                intent.getStringExtra(EXTRA_PL_ID), intent.getStringExtra(EXTRA_PL_NAME),
+            )
+        }
         if (intent?.getBooleanExtra(EXTRA_RETRY, false) == true) Downloads.enqueueRetry()
         if (intent?.getBooleanExtra(EXTRA_RESUME, false) == true) Downloads.resumeQueue()
         if (intent?.getBooleanExtra(EXTRA_SHRINK, false) == true) Shrink.request()
@@ -112,6 +117,8 @@ class DownloadService : Service() {
     companion object {
         const val EXTRA_URL = "url"
         const val EXTRA_HQ = "hq"
+        const val EXTRA_PL_ID = "playlist_id"
+        const val EXTRA_PL_NAME = "playlist_name"
         const val EXTRA_RETRY = "retry"
         const val EXTRA_RESUME = "resume"
         const val EXTRA_SHRINK = "shrink"

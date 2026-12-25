@@ -43,7 +43,13 @@ data class DlItem(
 )
 
 /** A link waiting its turn. Kept on disk so the line survives the app being closed. */
-data class QueuedLink(val url: String, val highQuality: Boolean)
+data class QueuedLink(
+    val url: String,
+    val highQuality: Boolean,
+    /** For a single song: the playlist it goes into. Null means Standalone. */
+    val playlistId: String? = null,
+    val playlistName: String? = null,
+)
 
 object Downloads {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -76,7 +82,10 @@ object Downloads {
             val arr = JSONArray(f.readText())
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                QueuedLink(o.getString("url"), o.optBoolean("hq", false))
+                QueuedLink(
+                    o.getString("url"), o.optBoolean("hq", false),
+                    o.optString("plId").ifBlank { null }, o.optString("plName").ifBlank { null },
+                )
             }
         }.getOrDefault(emptyList())
     }
@@ -85,7 +94,12 @@ object Downloads {
         val f = queueFile ?: return
         runCatching {
             val arr = JSONArray()
-            _queue.value.forEach { arr.put(JSONObject().put("url", it.url).put("hq", it.highQuality)) }
+            _queue.value.forEach {
+                arr.put(
+                    JSONObject().put("url", it.url).put("hq", it.highQuality)
+                        .put("plId", it.playlistId ?: "").put("plName", it.playlistName ?: "")
+                )
+            }
             f.writeText(arr.toString())
         }
     }
@@ -100,12 +114,14 @@ object Downloads {
         }
     }
 
-    fun start(ctx: Context, link: String, highQuality: Boolean = false) {
+    fun start(ctx: Context, link: String, highQuality: Boolean = false, playlistId: String? = null, playlistName: String? = null) {
         val url = YouTube.extractUrl(link) ?: link.trim()
         ContextCompat.startForegroundService(
             ctx, Intent(ctx, DownloadService::class.java)
                 .putExtra(DownloadService.EXTRA_URL, url)
                 .putExtra(DownloadService.EXTRA_HQ, highQuality)
+                .putExtra(DownloadService.EXTRA_PL_ID, playlistId)
+                .putExtra(DownloadService.EXTRA_PL_NAME, playlistName)
         )
     }
 
@@ -116,11 +132,11 @@ object Downloads {
         )
     }
 
-    internal fun enqueue(url: String, highQuality: Boolean = false) {
+    internal fun enqueue(url: String, highQuality: Boolean = false, playlistId: String? = null, playlistName: String? = null) {
         // A new link starts a fresh list once everything before it has finished, so counts stay per batch.
         if (_pending.value == 0 && _queue.value.isEmpty()) clearFinished()
         synchronized(lock) {
-            _queue.update { it + QueuedLink(url, highQuality) }
+            _queue.update { it + QueuedLink(url, highQuality, playlistId, playlistName) }
             saveQueue()
         }
         runQueue()
@@ -142,7 +158,7 @@ object Downloads {
                         _queue.value.firstOrNull().also { if (it == null) running = false }
                     } ?: break
                     try {
-                        mutex.withLock { process(next.url, next.highQuality) }
+                        mutex.withLock { process(next.url, next.highQuality, next.playlistId, next.playlistName) }
                     } finally {
                         synchronized(lock) {
                             val q = _queue.value
@@ -184,7 +200,7 @@ object Downloads {
         _items.update { list -> list.map { if (it.key == key) change(it) else it } }
     }
 
-    private fun process(url: String, hq: Boolean) {
+    private fun process(url: String, hq: Boolean, playlistId: String? = null, playlistName: String? = null) {
         try {
             if (YouTube.isPlaylist(url)) {
                 _message.value = "Reading playlist…"
@@ -204,9 +220,15 @@ object Downloads {
                 _message.value = "That link is an endless YouTube Mix, not a fixed playlist. " +
                     "Share a song, or a playlist you saved."
             } else {
-                // Songs not from a playlist go into the Standalone playlist.
-                Library.ensureStandalone()
-                val item = DlItem(UUID.randomUUID().toString(), url, "Reading link…", Library.STANDALONE_ID, hq)
+                // Songs not from a playlist go into the Standalone playlist, or the one asked for.
+                val target = if (playlistId != null) {
+                    Library.upsertPlaylist(playlistId, playlistName ?: playlistId, null)
+                    playlistId
+                } else {
+                    Library.ensureStandalone()
+                    Library.STANDALONE_ID
+                }
+                val item = DlItem(UUID.randomUUID().toString(), url, "Reading link…", target, hq)
                 _items.update { it + item }
                 downloadOne(item)
             }

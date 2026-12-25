@@ -49,6 +49,8 @@ data class LibraryState(
     val karaokeCount: Int get() = songs.count { it.instrumentalFile != null }
     fun song(id: String) = songs.firstOrNull { it.id == id }
 
+    fun isFavourite(id: String) = playlists.firstOrNull { it.id == Library.FAVOURITES_ID }?.songIds?.contains(id) == true
+
     /**
      * Songs for the Songs tab: songs in at least one playlist that is shown there, plus songs
      * in no playlist at all. A song in a hidden playlist still shows if another shown playlist has it.
@@ -65,6 +67,10 @@ data class LibraryState(
 object Library {
     /** Playlist that holds songs added from a single link, not from a playlist. */
     const val STANDALONE_ID = "standalone"
+    const val FAVOURITES_ID = "favourites"
+    const val FAVOURITES_NAME = "Favourites"
+    const val SUGGESTIONS_ID = "suggestions"
+    const val SUGGESTIONS_NAME = "Suggestions"
     const val STANDALONE_NAME = "Standalone"
 
     lateinit var musicDir: File; private set
@@ -130,6 +136,19 @@ object Library {
         val inPlaylists = s.playlists.flatMap { it.songIds }.toSet()
         val loose = s.songs.sortedBy { it.addedAt }.map { it.id }.filterNot { it in inPlaylists }
         commit(s.copy(playlists = s.playlists + Playlist(STANDALONE_ID, STANDALONE_NAME, loose, null)))
+    }
+
+    /** Adds the song to the Favourites playlist, or takes it out. Makes the playlist the first time. */
+    @Synchronized
+    fun toggleFavourite(songId: String) {
+        val s = _state.value
+        val fav = s.playlists.firstOrNull { it.id == FAVOURITES_ID }
+        val lists = when {
+            fav == null -> listOf(Playlist(FAVOURITES_ID, FAVOURITES_NAME, listOf(songId), null)) + s.playlists
+            songId in fav.songIds -> s.playlists.map { if (it.id == FAVOURITES_ID) it.copy(songIds = it.songIds - songId) else it }
+            else -> s.playlists.map { if (it.id == FAVOURITES_ID) it.copy(songIds = it.songIds + songId) else it }
+        }
+        commit(s.copy(playlists = lists))
     }
 
     /** Shows or hides a playlist's songs in the Songs tab. */

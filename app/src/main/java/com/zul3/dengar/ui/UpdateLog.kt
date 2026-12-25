@@ -46,8 +46,11 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
-            "25 Dec 2026", "Faster shrinking, swipe tabs",
+            "25 Dec 2026", "Faster shrinking, Favourites, Suggestion tab",
             listOf(
+                "Heart button on every song and in Now Playing. It adds the song to a Favourites playlist.",
+                "New Suggestion tab: songs from YouTube Music by the artists you like most. Tap the download arrow, or Download all. They go into a Suggestions playlist.",
+                "The Suggestion tab is greyed out when you're offline.",
                 "Making songs smaller was very slow, about as slow as playing each song, so it looked stuck at 0. It is now many times faster.",
                 "One song can't hold up the rest: a song that takes over 5 minutes is skipped and tried again later.",
                 "Swipe left and right to move between Songs and Playlists.",
