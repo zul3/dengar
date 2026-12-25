@@ -29,6 +29,22 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -44,6 +60,16 @@ import kotlin.math.roundToInt
 @Composable
 fun SoundScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
     val s by Sound.state.collectAsStateWithLifecycle()
+    var askReset by remember { mutableStateOf(false) }
+    if (askReset) {
+        AlertDialog(
+            onDismissRequest = { askReset = false },
+            title = { Text("Reset to default?") },
+            text = { Text("Every sound setting goes back to the start: preset Flat, equalizer flat, mixer and level at 0, reverb off.") },
+            confirmButton = { TextButton(onClick = { Sound.reset(); askReset = false }) { Text("Reset") } },
+            dismissButton = { TextButton(onClick = { askReset = false }) { Text("Cancel") } },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -58,7 +84,10 @@ fun SoundScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
                         )
                     }
                 },
-                actions = { Switch(checked = s.enabled, onCheckedChange = { Sound.setEnabled(it) }, modifier = Modifier.padding(end = 12.dp)) },
+                actions = {
+                    TextButton(onClick = { askReset = true }) { Text("Reset") }
+                    Switch(checked = s.enabled, onCheckedChange = { Sound.setEnabled(it) }, modifier = Modifier.padding(end = 12.dp))
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
@@ -97,10 +126,8 @@ fun SoundScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
             }
             item {
                 Section("Equalizer") {
-                    Sound.EQ_LABELS.forEachIndexed { i, label ->
-                        DbSlider("$label Hz", s.eq[i], 12f) { v ->
-                            Sound.update { st -> st.copy(eq = st.eq.toMutableList().also { it[i] = v }) }
-                        }
+                    EqGraph(s.eq) { i, v ->
+                        Sound.update { st -> st.copy(eq = st.eq.toMutableList().also { it[i] = v }) }
                     }
                     TextButton(onClick = { Sound.update { it.copy(eq = List(10) { 0f }) } }) { Text("Flatten equalizer") }
                 }
@@ -138,7 +165,9 @@ fun SoundScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
                 }
             }
             item {
-                TextButton(onClick = { Sound.reset() }, modifier = Modifier.fillMaxWidth()) { Text("Reset everything to flat") }
+                androidx.compose.material3.OutlinedButton(onClick = { askReset = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Reset to default")
+                }
             }
         }
     }
@@ -192,3 +221,107 @@ private fun balanceLabel(b: Float) = when {
     else -> "Right ${(b * 100).roundToInt()}%"
 }
 
+
+/**
+ * The 10-band equalizer as a line graph. Drag a point up or down, or tap where you want it.
+ * Each change is heard live.
+ */
+@Composable
+private fun EqGraph(gains: List<Float>, onChange: (Int, Float) -> Unit) {
+    val max = 12f
+    val change by rememberUpdatedState(onChange)
+    var active by remember { mutableIntStateOf(-1) }
+    val line = MaterialTheme.colorScheme.primary
+    val fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val zero = MaterialTheme.colorScheme.outline
+    val dot = MaterialTheme.colorScheme.onPrimary
+
+    Column {
+        Text(
+            if (active >= 0) "${Sound.EQ_LABELS[active]} Hz: ${dbText(gains[active])}" else "Drag a point up or down. Up is louder.",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (active >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.height(200.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Text("+12", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("-12", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Canvas(
+                Modifier.weight(1f).height(200.dp).padding(start = 6.dp)
+                    .pointerInput(Unit) {
+                        val padX = 14.dp.toPx(); val padY = 10.dp.toPx()
+                        fun band(x: Float) = (((x - padX) / ((size.width - 2 * padX) / 9f)).roundToInt()).coerceIn(0, 9)
+                        fun db(y: Float): Float {
+                            val t = ((y - padY) / (size.height - 2 * padY)).coerceIn(0f, 1f)
+                            val v = (1 - 2 * t) * max
+                            val snapped = (v * 2).roundToInt() / 2f
+                            return if (abs(snapped) < 0.5f) 0f else snapped
+                        }
+                        detectDragGestures(
+                            onDragStart = { o -> active = band(o.x); change(active, db(o.y)) },
+                            onDragEnd = { active = -1 },
+                            onDragCancel = { active = -1 },
+                        ) { c, _ ->
+                            c.consume()
+                            if (active >= 0) change(active, db(c.position.y))
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        val padX = 14.dp.toPx(); val padY = 10.dp.toPx()
+                        detectTapGestures { o ->
+                            val b = (((o.x - padX) / ((size.width - 2 * padX) / 9f)).roundToInt()).coerceIn(0, 9)
+                            val t = ((o.y - padY) / (size.height - 2 * padY)).coerceIn(0f, 1f)
+                            val snapped = (((1 - 2 * t) * max) * 2).roundToInt() / 2f
+                            change(b, if (abs(snapped) < 0.5f) 0f else snapped)
+                        }
+                    },
+            ) {
+                val padX = 14.dp.toPx(); val padY = 10.dp.toPx()
+                val w = size.width - 2 * padX; val h = size.height - 2 * padY
+                fun x(i: Int) = padX + w * i / 9f
+                fun y(db: Float) = padY + h * (1 - (db + max) / (2 * max))
+                // Grid: +12, +6, 0, -6, -12 dB, and one line per band.
+                listOf(12f, 6f, -6f, -12f).forEach { g ->
+                    drawLine(grid, Offset(padX, y(g)), Offset(padX + w, y(g)), strokeWidth = 1.dp.toPx())
+                }
+                drawLine(zero, Offset(padX, y(0f)), Offset(padX + w, y(0f)), strokeWidth = 1.5f.dp.toPx())
+                for (i in 0..9) drawLine(grid, Offset(x(i), padY), Offset(x(i), padY + h), strokeWidth = 0.5f.dp.toPx())
+                // Smooth curve through the points.
+                val pts = gains.mapIndexed { i, g -> Offset(x(i), y(g)) }
+                fun Path.traceCurve() {
+                    moveTo(pts[0].x, pts[0].y)
+                    for (i in 1 until pts.size) {
+                        val p0 = pts[i - 1]; val p1 = pts[i]
+                        val mx = (p0.x + p1.x) / 2
+                        cubicTo(mx, p0.y, mx, p1.y, p1.x, p1.y)
+                    }
+                }
+                val curve = Path().apply { traceCurve() }
+                val area = Path().apply {
+                    traceCurve()
+                    lineTo(pts.last().x, y(0f)); lineTo(pts.first().x, y(0f)); close()
+                }
+                drawPath(area, fill)
+                drawPath(curve, line, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+                pts.forEachIndexed { i, p ->
+                    val r = if (i == active) 10.dp.toPx() else 7.dp.toPx()
+                    drawCircle(line, r, p)
+                    drawCircle(dot, r * 0.45f, p)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 26.dp)) {
+            Sound.EQ_LABELS.forEach { l ->
+                Text(
+                    l, Modifier.weight(1f), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun dbText(db: Float) = (if (db > 0) "+" else "") + "%.1f dB".format(db)

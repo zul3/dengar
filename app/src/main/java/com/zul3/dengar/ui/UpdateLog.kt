@@ -46,6 +46,13 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "25 Dec 2026", "Equalizer graph, Reset to default",
+            listOf(
+                "The equalizer is now a line graph. Drag a point up or down, or tap where you want it. You hear it live.",
+                "New Reset to default in Sound settings, at the top and the bottom. It puts every sound setting back to the start, after you confirm.",
+            ),
+        ),
+        AppUpdate(
             "25 Dec 2026", "Faster shrinking, Favourites, Suggestion tab",
             listOf(
                 "Heart button on every song and in Now Playing. It adds the song to a Favourites playlist.",
