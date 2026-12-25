@@ -147,6 +147,10 @@ class SoundProcessor : BaseAudioProcessor() {
     private val eq = Array(10) { arrayOf(Biquad(), Biquad()) }
     private var eqActive = BooleanArray(10)
     private var preamp = 1f
+    private var delayL = FloatArray(48000)
+    private var delayR = FloatArray(48000)
+    private var delayPos = 0
+    private var delaySamples = 0
     private var env = 0f
     private var compAttack = 0f; private var compRelease = 0f
     private var compThresh = 1f; private var compRatio = 1f; private var compMakeup = 1f
@@ -156,6 +160,7 @@ class SoundProcessor : BaseAudioProcessor() {
             return AudioFormat.NOT_SET
         }
         fs = inputAudioFormat.sampleRate
+        delayL = FloatArray(fs); delayR = FloatArray(fs); delayPos = 0; delaySamples = 0
         applied = null
         return inputAudioFormat
     }
@@ -186,19 +191,28 @@ class SoundProcessor : BaseAudioProcessor() {
         if (size == 0) return
         val s = Sound.current
         val out = replaceOutputBuffer(size)
-        if (!s.enabled) {
+        // Sync for Mic mode: the music can be held back a little so the voice lines up.
+        val delay = if (Voice.running.value) (Voice.current.musicDelayMs * fs / 1000).coerceIn(0, delayL.size - 1) else 0
+        if (delay != delaySamples) {
+            delaySamples = delay
+            delayL.fill(0f); delayR.fill(0f)
+        }
+        if (!s.enabled && delay == 0) {
             out.put(inputBuffer)
             out.flip()
             return
         }
         if (s !== applied) applySettings(s)
+        val fx = s.enabled
         val useLow = s.lowDb != 0f; val useMid = s.midDb != 0f; val useHigh = s.highDb != 0f
         val useComp = s.comp > 0f
         val width = s.width
         val balL = minOf(1f, 1f - s.balance); val balR = minOf(1f, 1f + s.balance)
         while (inputBuffer.remaining() >= 4) {
-            var l = inputBuffer.short / 32768f * preamp
-            var r = inputBuffer.short / 32768f * preamp
+            var l = inputBuffer.short / 32768f
+            var r = inputBuffer.short / 32768f
+            if (fx) {
+            l *= preamp; r *= preamp
             if (s.lowCut) { l = lowCut[0].process(l); r = lowCut[1].process(r) }
             if (useLow) { l = low[0].process(l); r = low[1].process(r) }
             if (useMid) { l = mid[0].process(l); r = mid[1].process(r) }
@@ -219,6 +233,14 @@ class SoundProcessor : BaseAudioProcessor() {
                 l = m + sd; r = m - sd
             }
             l *= balL; r *= balR
+            }
+            if (delaySamples > 0) {
+                val n = delayL.size
+                delayL[delayPos] = l; delayR[delayPos] = r
+                val read = (delayPos - delaySamples + n) % n
+                l = delayL[read]; r = delayR[read]
+                delayPos = (delayPos + 1) % n
+            }
             out.putShort(limit(l)); out.putShort(limit(r))
         }
         out.flip()

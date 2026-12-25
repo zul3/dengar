@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
 /** Mic mode: your phone becomes a mic, with reverb on your voice. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MicScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
+fun MicScreen(player: com.zul3.dengar.player.PlayerConnection, onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val v by Voice.state.collectAsStateWithLifecycle()
     val running by Voice.running.collectAsStateWithLifecycle()
@@ -125,6 +125,21 @@ fun MicScreen(onBack: () -> Unit, bottomBar: @Composable () -> Unit) {
                     Text(
                         "The mic works while Dengar is open. The screen stays on while it's live.",
                         style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            item {
+                val karaoke by com.zul3.dengar.player.Karaoke.on.collectAsStateWithLifecycle()
+                Section("Sing along") {
+                    SwitchRow("Karaoke: take the singer out of the song", karaoke) { on -> player.setKaraoke(on) }
+                    LabeledSlider("Sync: hold the music back", "${v.musicDelayMs} ms", v.musicDelayMs.toFloat(), 0f..500f) { x ->
+                        Voice.update { it.copy(musicDelayMs = ((x / 10f).roundToInt() * 10)) }
+                    }
+                    Text(
+                        "Play a song, start the mic and sing. If your voice sounds behind the music, slide Sync up until they line up. " +
+                            "It works best when you sing from the lyrics in Now Playing. It only applies while the mic is live.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

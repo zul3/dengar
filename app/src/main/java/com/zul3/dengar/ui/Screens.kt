@@ -154,6 +154,7 @@ fun DengarRoot(player: PlayerConnection, sharedLink: MutableState<String?>) {
             onOpenSound = { open(Screen.Sound) },
             onOpenMic = { open(Screen.Mic) })
         Screen.Mic -> MicScreen(
+            player = player,
             onBack = ::back,
             bottomBar = { if (current != null) MiniPlayer(current, player) { open(Screen.NowPlaying) } },
         )

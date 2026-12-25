@@ -25,6 +25,8 @@ data class VoiceState(
     val reverb: ReverbType = ReverbType.HALL,
     val reverbMix: Float = 0.3f,
     val reverbSize: Float = 1f,
+    /** Holds the music back by this much while the mic is live, to line up your voice. 0 to 500 ms. */
+    val musicDelayMs: Int = 0,
 )
 
 /**
@@ -39,7 +41,8 @@ object Voice {
     private lateinit var prefs: SharedPreferences
     private val _state = MutableStateFlow(VoiceState())
     val state: StateFlow<VoiceState> = _state
-    @Volatile private var current = VoiceState()
+    @Volatile var current = VoiceState()
+        private set
 
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running
@@ -62,6 +65,7 @@ object Voice {
             reverb = runCatching { ReverbType.valueOf(o.optString("reverb")) }.getOrDefault(ReverbType.HALL),
             reverbMix = o.optDouble("reverbMix", 0.3).toFloat(),
             reverbSize = o.optDouble("reverbSize", 1.0).toFloat(),
+            musicDelayMs = o.optInt("musicDelayMs", 0),
         )
         current = s
         _state.value = s
@@ -76,7 +80,7 @@ object Voice {
                 "state",
                 JSONObject().put("volume", s.volume.toDouble()).put("lowCut", s.lowCut).put("reverbOn", s.reverbOn)
                     .put("reverb", s.reverb.name).put("reverbMix", s.reverbMix.toDouble())
-                    .put("reverbSize", s.reverbSize.toDouble()).toString(),
+                    .put("reverbSize", s.reverbSize.toDouble()).put("musicDelayMs", s.musicDelayMs).toString(),
             ).apply()
         }
     }

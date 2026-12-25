@@ -46,6 +46,13 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "25 Dec 2026", "Sing along in Mic mode",
+            listOf(
+                "Mic mode now has Sing along: a Karaoke switch that takes the singer out of the song, and a Sync slider.",
+                "Sync holds the music back up to half a second while the mic is live, so your voice lines up with it.",
+            ),
+        ),
+        AppUpdate(
             "25 Dec 2026", "Mic mode, equalizer graph, smarter suggestions",
             listOf(
                 "New Mic mode in the menu: your phone becomes a mic. Your voice plays through the connected speaker, with reverb on your voice.",
