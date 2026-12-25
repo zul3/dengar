@@ -46,6 +46,14 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "25 Dec 2026", "Faster shrinking, swipe tabs",
+            listOf(
+                "Making songs smaller was very slow, about as slow as playing each song, so it looked stuck at 0. It is now many times faster.",
+                "One song can't hold up the rest: a song that takes over 5 minutes is skipped and tried again later.",
+                "Swipe left and right to move between Songs and Playlists.",
+            ),
+        ),
+        AppUpdate(
             "23 Dec 2026", "Pick playlists for the Songs tab",
             listOf(
                 "Each playlist in the Playlists tab has a Songs tab switch.",

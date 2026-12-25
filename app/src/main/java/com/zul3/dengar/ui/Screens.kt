@@ -177,7 +177,10 @@ private fun HomeScreen(
     onOpenSound: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
+    // Swipe left and right between Songs and Playlists, or tap a tab.
+    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 2 })
+    val tab = pager.currentPage
+    val tabScope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(setOf<String>()) }
     var confirm by remember { mutableStateOf(false) }
     val songs = remember(lib.songs, lib.playlists) { lib.songsTabSongs().sortedByDescending { it.addedAt } }
@@ -207,63 +210,72 @@ private fun HomeScreen(
         Column(Modifier.padding(pad).fillMaxSize()) {
             LinkInput(sharedLink)
             TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                Tab(tab == 0, onClick = { tab = 0 }, text = { Text("Songs (${songs.size})") })
-                Tab(tab == 1, onClick = { tab = 1 }, text = { Text("Playlists (${lib.playlists.size})") })
+                Tab(tab == 0, onClick = { tabScope.launch { pager.animateScrollToPage(0) } }, text = { Text("Songs (${songs.size})") })
+                Tab(tab == 1, onClick = { tabScope.launch { pager.animateScrollToPage(1) } }, text = { Text("Playlists (${lib.playlists.size})") })
             }
-            if (tab == 0) {
-                if (hiddenCount > 0) {
-                    Text(
-                        "$hiddenCount songs hidden. Choose which playlists show here in the Playlists tab.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
-                if (songs.isNotEmpty()) PlayModeRow(player)
-                if (songs.isEmpty() && lib.songs.isNotEmpty()) {
-                    EmptyHint("No playlists shown", "Switch on Songs tab for a playlist in the Playlists tab.")
-                } else if (songs.isEmpty()) {
-                    EmptyHint("No songs yet", "Paste a YouTube link above, or share a video to Dengar from the YouTube app.")
-                } else {
-                    LazyColumn(Modifier.weight(1f)) {
-                        items(songs, key = { it.id }) { song ->
-                            SongRow(
-                                song = song,
-                                selecting = selected.isNotEmpty(),
-                                selected = song.id in selected,
-                                playing = song.id == current?.id,
-                                onClick = {
-                                    if (selected.isNotEmpty()) selected = selected.toggle(song.id)
-                                    else player.play(songs, songs.indexOf(song))
-                                },
-                                onLongClick = { selected = selected.toggle(song.id) },
-                                onDeleteKaraoke = { deleteKaraoke(player, song.id, current?.id) },
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pager,
+                modifier = Modifier.weight(1f),
+                userScrollEnabled = selected.isEmpty(),
+                key = { it },
+            ) { page ->
+                Column(Modifier.fillMaxSize()) {
+                    if (page == 0) {
+                        if (hiddenCount > 0) {
+                            Text(
+                                "$hiddenCount songs hidden. Choose which playlists show here in the Playlists tab.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             )
                         }
-                    }
-                }
-            } else {
-                if (lib.playlists.isEmpty()) {
-                    EmptyHint("No playlists yet", "Paste a YouTube playlist link and every song in it downloads.")
-                } else {
-                    Text(
-                        "The switch on each playlist picks whether its songs show in the Songs tab.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                    LazyColumn(Modifier.weight(1f)) {
-                        items(lib.playlists, key = { it.id }) { pl ->
-                            PlaylistRow(
-                                pl = pl,
-                                lib = lib,
-                                selecting = selected.isNotEmpty(),
-                                selected = pl.id in selected,
-                                onClick = {
-                                    if (selected.isNotEmpty()) selected = selected.toggle(pl.id) else onOpenPlaylist(pl.id)
-                                },
-                                onLongClick = { selected = selected.toggle(pl.id) },
+                        if (songs.isNotEmpty()) PlayModeRow(player)
+                        if (songs.isEmpty() && lib.songs.isNotEmpty()) {
+                            EmptyHint("No playlists shown", "Switch on Songs tab for a playlist in the Playlists tab.")
+                        } else if (songs.isEmpty()) {
+                            EmptyHint("No songs yet", "Paste a YouTube link above, or share a video to Dengar from the YouTube app.")
+                        } else {
+                            LazyColumn(Modifier.weight(1f)) {
+                                items(songs, key = { it.id }) { song ->
+                                    SongRow(
+                                        song = song,
+                                        selecting = selected.isNotEmpty(),
+                                        selected = song.id in selected,
+                                        playing = song.id == current?.id,
+                                        onClick = {
+                                            if (selected.isNotEmpty()) selected = selected.toggle(song.id)
+                                            else player.play(songs, songs.indexOf(song))
+                                        },
+                                        onLongClick = { selected = selected.toggle(song.id) },
+                                        onDeleteKaraoke = { deleteKaraoke(player, song.id, current?.id) },
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        if (lib.playlists.isEmpty()) {
+                            EmptyHint("No playlists yet", "Paste a YouTube playlist link and every song in it downloads.")
+                        } else {
+                            Text(
+                                "The switch on each playlist picks whether its songs show in the Songs tab.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             )
+                            LazyColumn(Modifier.weight(1f)) {
+                                items(lib.playlists, key = { it.id }) { pl ->
+                                    PlaylistRow(
+                                        pl = pl,
+                                        lib = lib,
+                                        selecting = selected.isNotEmpty(),
+                                        selected = pl.id in selected,
+                                        onClick = {
+                                            if (selected.isNotEmpty()) selected = selected.toggle(pl.id) else onOpenPlaylist(pl.id)
+                                        },
+                                        onLongClick = { selected = selected.toggle(pl.id) },
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -18,8 +18,9 @@ import kotlin.math.abs
 object Transcoder {
     const val BITRATE = 32_000
     private const val OUT_RATE = 48_000
-    private const val TIMEOUT_US = 10_000L
     private const val STALL_MS = 20_000L
+    /** Gives up on one song after this long, so one bad file can't hold up the rest. */
+    private const val MAX_MS = 5 * 60_000L
 
     val supported: Boolean by lazy {
         Build.VERSION.SDK_INT >= 29 && runCatching {
@@ -109,59 +110,65 @@ object Transcoder {
                 return true
             }
 
+            // Every stage is drained as far as it will go on each pass, without waiting.
+            // Only when nothing moved does the loop pause briefly. This keeps the codecs busy,
+            // so a song converts many times faster than it plays.
+            val deadline = System.currentTimeMillis() + MAX_MS
             while (!encoderDone) {
                 var progressed = false
 
                 // 1. File -> decoder
-                if (!extractorDone) {
-                    val i = d.dequeueInputBuffer(TIMEOUT_US)
-                    if (i >= 0) {
-                        val buf = d.getInputBuffer(i)!!
-                        val n = ex.readSampleData(buf, 0)
-                        if (n < 0) {
-                            d.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            extractorDone = true
-                        } else {
-                            d.queueInputBuffer(i, 0, n, ex.sampleTime, 0)
-                            ex.advance()
-                        }
-                        progressed = true
+                while (!extractorDone) {
+                    val i = d.dequeueInputBuffer(0)
+                    if (i < 0) break
+                    val buf = d.getInputBuffer(i)!!
+                    val n = ex.readSampleData(buf, 0)
+                    if (n < 0) {
+                        d.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        extractorDone = true
+                    } else {
+                        d.queueInputBuffer(i, 0, n, ex.sampleTime, 0)
+                        ex.advance()
                     }
+                    progressed = true
                 }
 
                 // 2. Decoder -> PCM queue
-                if (!decoderDone) {
-                    val o = d.dequeueOutputBuffer(info, TIMEOUT_US)
+                while (!decoderDone) {
+                    val o = d.dequeueOutputBuffer(info, 0)
                     if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         if (enc == null && !startEncoder(d.outputFormat)) return false
                         progressed = true
-                    } else if (o >= 0) {
-                        if (enc == null && !startEncoder(d.outputFormat)) return false
-                        if (info.size > 0) {
-                            val buf = d.getOutputBuffer(o)!!
-                            buf.position(info.offset)
-                            buf.limit(info.offset + info.size)
-                            val shorts = buf.order(ByteOrder.nativeOrder()).asShortBuffer()
-                            val arr = ShortArray(shorts.remaining())
-                            shorts.get(arr)
-                            resampler!!.process(arr, arr.size / channels, pcm)
-                        }
-                        d.releaseOutputBuffer(o, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) decoderDone = true
-                        progressed = true
+                        continue
                     }
+                    if (o < 0) break
+                    if (enc == null && !startEncoder(d.outputFormat)) return false
+                    if (info.size > 0) {
+                        val buf = d.getOutputBuffer(o)!!
+                        buf.position(info.offset)
+                        buf.limit(info.offset + info.size)
+                        val shorts = buf.order(ByteOrder.nativeOrder()).asShortBuffer()
+                        val arr = ShortArray(shorts.remaining())
+                        shorts.get(arr)
+                        resampler!!.process(arr, arr.size / channels, pcm)
+                    }
+                    d.releaseOutputBuffer(o, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) decoderDone = true
+                    progressed = true
                 }
 
-                // 3. PCM queue -> encoder
                 val e = enc
-                if (e != null && !encoderInputDone) {
-                    while (pcm.size > 0 || decoderDone) {
-                        val i = e.dequeueInputBuffer(TIMEOUT_US)
+                if (e == null) {
+                    if (decoderDone) return false // the decoder never gave any audio
+                } else {
+                    // 3. PCM queue -> encoder
+                    while (!encoderInputDone && (pcm.size > 0 || decoderDone)) {
+                        val i = e.dequeueInputBuffer(0)
                         if (i < 0) break
                         val buf = e.getInputBuffer(i)!!
                         buf.clear()
                         val pts = framesFed * 1_000_000L / OUT_RATE
-                        if (pcm.size == 0 && decoderDone) {
+                        if (pcm.size == 0) {
                             e.queueInputBuffer(i, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             encoderInputDone = true
                             progressed = true
@@ -175,21 +182,22 @@ object Transcoder {
                         framesFed += n / channels
                         progressed = true
                     }
-                } else if (e == null && decoderDone) {
-                    return false // the decoder never gave any audio
-                }
 
-                // 4. Encoder -> Ogg file
-                if (e != null) {
-                    val o = e.dequeueOutputBuffer(info, TIMEOUT_US)
-                    if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        val m = MediaMuxer(dst.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG)
-                        muxTrack = m.addTrack(e.outputFormat)
-                        m.start()
-                        muxer = m
-                        muxStarted = true
-                        progressed = true
-                    } else if (o >= 0) {
+                    // 4. Encoder -> Ogg file
+                    while (true) {
+                        val o = e.dequeueOutputBuffer(info, 0)
+                        if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                            if (!muxStarted) {
+                                val m = MediaMuxer(dst.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_OGG)
+                                muxTrack = m.addTrack(e.outputFormat)
+                                m.start()
+                                muxer = m
+                                muxStarted = true
+                            }
+                            progressed = true
+                            continue
+                        }
+                        if (o < 0) break
                         val isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
                         if (!isConfig && info.size > 0 && muxStarted) {
                             val buf = e.getOutputBuffer(o)!!
@@ -198,14 +206,22 @@ object Transcoder {
                             muxer!!.writeSampleData(muxTrack, buf, info)
                         }
                         e.releaseOutputBuffer(o, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) encoderDone = true
                         progressed = true
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            encoderDone = true
+                            break
+                        }
                     }
                 }
 
                 val now = System.currentTimeMillis()
-                if (progressed) lastProgress = now
-                else if (now - lastProgress > STALL_MS) return false
+                if (now > deadline) return false
+                if (progressed) {
+                    lastProgress = now
+                } else {
+                    if (now - lastProgress > STALL_MS) return false
+                    Thread.sleep(2)
+                }
             }
             return muxStarted
         } finally {
