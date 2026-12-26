@@ -246,7 +246,7 @@ private fun HomeScreen(
                 key = { it },
             ) { page ->
                 if (page == 2) {
-                    SuggestionsPage()
+                    SuggestionsPage(player)
                 } else Column(Modifier.fillMaxSize()) {
                     if (page == 0) {
                         if (hiddenCount > 0) {

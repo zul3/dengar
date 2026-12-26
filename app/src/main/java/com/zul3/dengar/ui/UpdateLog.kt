@@ -46,6 +46,14 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "26 Dec 2026", "Listen before you download",
+            listOf(
+                "In the Suggestion tab, tap a song to hear it online first. Tap it again to pause.",
+                "The arrow still downloads it. A preview isn't saved and doesn't count as downloaded.",
+                "Previews use mobile data or Wi-Fi, about the same as watching the song's audio on YouTube.",
+            ),
+        ),
+        AppUpdate(
             "25 Dec 2026", "Sing along in Mic mode",
             listOf(
                 "Mic mode now has Sing along: a Karaoke switch that takes the singer out of the song, and a Sync slider.",

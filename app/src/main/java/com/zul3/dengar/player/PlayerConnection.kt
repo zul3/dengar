@@ -33,6 +33,27 @@ class PlayerConnection {
 
     companion object {
         const val INST = "inst:"
+        /** Media id prefix for a song streamed online to listen before downloading. */
+        const val PREVIEW = "preview:"
+    }
+
+    /** Plays a song online, without saving it. Used to listen before downloading. */
+    fun playPreview(id: String, streamUrl: String, title: String, artist: String, thumb: String?) {
+        val c = controller ?: return
+        val item = MediaItem.Builder()
+            .setMediaId(PREVIEW + id)
+            .setUri(Uri.parse(streamUrl))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist("$artist · Preview")
+                    .setArtworkUri(thumb?.let { Uri.parse(it) })
+                    .build()
+            )
+            .build()
+        c.setMediaItem(item)
+        c.prepare()
+        c.play()
     }
 
     private val listener = object : Player.Listener {

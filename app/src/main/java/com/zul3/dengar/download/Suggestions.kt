@@ -116,6 +116,12 @@ object Suggestions {
         }
     }
 
+    /** Finds a stream link to play the song online, without downloading it. Call off the main thread. */
+    fun previewUrl(hit: YouTube.SearchHit): String {
+        val info = org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(hit.url)
+        return YouTube.pickAudio(info, highQuality = false).content
+    }
+
     /** Takes a song off the list once it is being downloaded. */
     fun remove(id: String) = _state.update { s ->
         s.copy(sections = s.sections.map { it.copy(items = it.items.filterNot { h -> h.id == id }) }.filter { it.items.isNotEmpty() })

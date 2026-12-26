@@ -45,7 +45,15 @@ class PlaybackService : MediaSessionService() {
                 .setAudioProcessors(arrayOf(KaraokeProcessor(), com.zul3.dengar.sound.SoundProcessor()))
                 .build()
         }
+        // Online previews (Suggestion tab) use the same browser identity as downloads.
+        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent(com.zul3.dengar.download.Http.USER_AGENT)
+            .setAllowCrossProtocolRedirects(true)
+        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+            androidx.media3.datasource.DefaultDataSource.Factory(this, http)
+        )
         val player = ExoPlayer.Builder(this, renderers)
+            .setMediaSourceFactory(sources)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
