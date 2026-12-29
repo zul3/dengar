@@ -42,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.runtime.Composable
@@ -97,6 +98,26 @@ fun NowPlayingScreen(song: Song, player: PlayerConnection, onBack: () -> Unit, o
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.Default.KeyboardArrowDown, "Close", Modifier.size(32.dp)) }
                 Text("Now playing", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                var askDelete by remember { mutableStateOf(false) }
+                IconButton(onClick = { askDelete = true }) {
+                    Icon(Icons.Default.Delete, "Delete song", tint = MaterialTheme.colorScheme.error)
+                }
+                if (askDelete) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { askDelete = false },
+                        title = { Text("Delete \"${song.title}\"?") },
+                        text = { Text("It will be removed from your phone and from every playlist.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                askDelete = false
+                                player.forget(setOf(song.id))
+                                com.zul3.dengar.data.Library.deleteSongs(setOf(song.id))
+                                onBack()
+                            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                        },
+                        dismissButton = { TextButton(onClick = { askDelete = false }) { Text("Cancel") } },
+                    )
+                }
                 IconButton(onClick = onOpenSound) { Icon(Icons.Default.Tune, "Sound settings") }
                 Logo(28.dp)
             }

@@ -100,6 +100,8 @@ import com.zul3.dengar.data.Song
 import com.zul3.dengar.karaoke.Separator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -196,7 +198,7 @@ private fun HomeScreen(
 ) {
     val ctx = LocalContext.current
     // Swipe left and right between Songs and Playlists, or tap a tab.
-    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 3 })
+    val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { 4 })
     val tab = pager.currentPage
     val tabScope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(setOf<String>()) }
@@ -226,18 +228,29 @@ private fun HomeScreen(
         bottomBar = { if (current != null) MiniPlayer(current, player, onOpenPlayer) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            LinkInput(sharedLink)
+            // A link shared from the YouTube app downloads straight away, and the Download tab opens.
+            LaunchedEffect(sharedLink.value) {
+                sharedLink.value?.let {
+                    Downloads.start(ctx, it, Settings.highQuality.value)
+                    sharedLink.value = null
+                    pager.animateScrollToPage(3)
+                }
+            }
             TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-                Tab(tab == 0, onClick = { tabScope.launch { pager.animateScrollToPage(0) } }, text = { Text("Songs (${songs.size})") })
-                Tab(tab == 1, onClick = { tabScope.launch { pager.animateScrollToPage(1) } }, text = { Text("Playlists (${lib.playlists.size})") })
+                Tab(tab == 0, onClick = { tabScope.launch { pager.animateScrollToPage(0) } },
+                    icon = { Icon(Icons.Default.MusicNote, "Songs, ${songs.size}") })
+                Tab(tab == 1, onClick = { tabScope.launch { pager.animateScrollToPage(1) } },
+                    icon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, "Playlists, ${lib.playlists.size}") })
                 // Suggestion tab: greyed out and not tappable while offline.
                 val online by com.zul3.dengar.data.Net.online.collectAsStateWithLifecycle()
                 Tab(
                     tab == 2,
                     onClick = { tabScope.launch { pager.animateScrollToPage(2) } },
                     enabled = online,
-                    text = { Text("Suggestion") },
+                    icon = { Icon(Icons.Default.AutoAwesome, "Suggestion") },
                 )
+                Tab(tab == 3, onClick = { tabScope.launch { pager.animateScrollToPage(3) } },
+                    icon = { Icon(Icons.Default.Download, "Download") })
             }
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pager,
@@ -245,7 +258,9 @@ private fun HomeScreen(
                 userScrollEnabled = selected.isEmpty(),
                 key = { it },
             ) { page ->
-                if (page == 2) {
+                if (page == 3) {
+                    Column(Modifier.fillMaxSize()) { LinkInput() }
+                } else if (page == 2) {
                     SuggestionsPage(player)
                 } else Column(Modifier.fillMaxSize()) {
                     if (page == 0) {
@@ -364,6 +379,8 @@ private fun BrandBar(lib: LibraryState, onOpenLog: (Boolean) -> Unit, onOpenSear
             var menu by remember { mutableStateOf(false) }
             var server by remember { mutableStateOf(false) }
             var restore by remember { mutableStateOf(false) }
+            // Download progress shows here on every tab.
+            DownloadStatusButton()
             IconButton(onClick = onOpenSearch) { Icon(Icons.Default.Search, "Search music") }
             IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Settings") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -486,19 +503,12 @@ private fun SelectionBar(
 }
 
 @Composable
-private fun LinkInput(sharedLink: MutableState<String?>) {
+private fun LinkInput() {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var text by remember { mutableStateOf("") }
     var highQuality by remember { mutableStateOf(Settings.highQuality.value) }
     LaunchedEffect(highQuality) { Settings.highQuality.value = highQuality }
-
-    LaunchedEffect(sharedLink.value) {
-        sharedLink.value?.let {
-            Downloads.start(ctx, it, highQuality)
-            sharedLink.value = null
-        }
-    }
 
     Card(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -518,7 +528,6 @@ private fun LinkInput(sharedLink: MutableState<String?>) {
                         }
                     },
                 )
-                DownloadStatusButton()
             }
             Row(
                 Modifier.fillMaxWidth().clickable { highQuality = !highQuality },

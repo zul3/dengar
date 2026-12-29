@@ -46,6 +46,16 @@ object UpdateLog {
 
     val all = listOf(
         AppUpdate(
+            "29 Dec 2026", "Download tab, icon tabs, delete a song",
+            listOf(
+                "The link box, High quality and Download button now have their own Download tab, so the song list has more room.",
+                "Tabs are icons now: Songs, Playlists, Suggestion and Download.",
+                "Download progress shows at the top on every tab.",
+                "Delete a song from its Now Playing page with the bin icon. It asks first.",
+                "A link shared from the YouTube app still downloads straight away and opens the Download tab.",
+            ),
+        ),
+        AppUpdate(
             "26 Dec 2026", "Listen before you download",
             listOf(
                 "In the Suggestion tab, tap a song to hear it online first. Tap it again to pause.",
