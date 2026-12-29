@@ -15,6 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -91,7 +94,71 @@ fun SuggestionsPage(player: com.zul3.dengar.player.PlayerConnection) {
         Suggestions.remove(hit.id)
     }
 
+    // Search YouTube Music songs, with the same listen and download buttons.
+    var query by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var results by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<com.zul3.dengar.download.YouTube.SearchHit>?>(null) }
+    var searching by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var searchError by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun runSearch() {
+        val q = query.trim()
+        if (q.isEmpty() || searching) return
+        focus.clearFocus()
+        searching = true
+        searchError = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching { com.zul3.dengar.download.YouTube.search(q, videos = false) }
+            }
+            searching = false
+            r.onSuccess { results = it }.onFailure { searchError = "Couldn't search right now. Try again." }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
+        androidx.compose.material3.OutlinedTextField(
+            value = query,
+            onValueChange = { query = it; if (it.isBlank()) { results = null; searchError = null } },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            singleLine = true,
+            placeholder = { Text("Search songs on YouTube Music") },
+            leadingIcon = { Icon(androidx.compose.material.icons.Icons.Default.Search, null) },
+            trailingIcon = {
+                if (searching) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                else if (query.isNotEmpty()) IconButton(onClick = { query = ""; results = null; searchError = null }) {
+                    Icon(androidx.compose.material.icons.Icons.Default.Close, "Clear search")
+                }
+            },
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { runSearch() }),
+        )
+        val shownResults = results
+        if (shownResults != null || searchError != null) {
+            val onPhone = androidx.compose.runtime.remember(shownResults, lib.songs) { Suggestions.onPhoneMatcher(lib) }
+            Text(
+                searchError ?: previewError ?: "Results for \"${query.trim()}\". Tap to listen, arrow to download.",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (searchError != null || previewError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            LazyColumn(Modifier.weight(1f)) {
+                items(shownResults.orEmpty(), key = { "s-" + it.id }) { hit ->
+                    SuggestionRow(
+                        hit,
+                        state = when {
+                            loadingId == hit.id -> RowState.Loading
+                            previewing == hit.id && player.isPlaying -> RowState.Playing
+                            previewing == hit.id -> RowState.Paused
+                            else -> RowState.Idle
+                        },
+                        onTap = { preview(hit) },
+                        onDownload = { download(hit) },
+                        onPhone = onPhone(hit),
+                    )
+                }
+            }
+            return@Column
+        }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (st.genres.isNotEmpty()) "From YouTube Music, by the genres of your playlists: ${st.genres.joinToString(", ")}"
@@ -169,6 +236,7 @@ private fun SuggestionRow(
     state: RowState,
     onTap: () -> Unit,
     onDownload: () -> Unit,
+    onPhone: Boolean = false,
 ) {
     val active = state != RowState.Idle
     Row(
@@ -199,15 +267,21 @@ private fun SuggestionRow(
                     RowState.Loading -> "Getting it ready to play…"
                     RowState.Playing -> "Playing online preview"
                     RowState.Paused -> "Preview paused"
-                    RowState.Idle -> if (hit.durationSec > 0) "${hit.artist} · ${formatTime(hit.durationSec * 1000)}" else hit.artist
+                    RowState.Idle -> (if (hit.durationSec > 0) "${hit.artist} · ${formatTime(hit.durationSec * 1000)}" else hit.artist) +
+                        (if (onPhone) " · on your phone" else "")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDownload) {
-            Icon(Icons.Default.Download, "Download ${hit.title}", tint = MaterialTheme.colorScheme.primary)
+        if (onPhone) {
+            Icon(Icons.Default.CheckCircle, "Already on your phone", tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(12.dp))
+        } else {
+            IconButton(onClick = onDownload) {
+                Icon(Icons.Default.Download, "Download ${hit.title}", tint = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }

@@ -50,6 +50,7 @@ object UpdateLog {
             listOf(
                 "The link box, High quality and Download button now have their own Download tab, so the song list has more room.",
                 "Tabs are icons now: Songs, Playlists, Suggestion and Download.",
+                "Search songs in the Suggestion tab. Tap a result to listen online, or the arrow to download. Songs you have show a tick.",
                 "Download progress shows at the top on every tab.",
                 "Delete a song from its Now Playing page with the bin icon. It asks first.",
                 "A link shared from the YouTube app still downloads straight away and opens the Download tab.",
